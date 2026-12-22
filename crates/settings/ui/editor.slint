@@ -1,0 +1,1924 @@
+// Editor: tweak every part of the template with a live preview.
+
+import { T, Glass, Icon, Primary, Ghost, Chip, Switch, SwitchRow, Slider, Heading, Check, Swatch, Seg, NavItem, Ico } from "kit.slint";
+import { MiniDesk } from "minidesk.slint";
+import { IconsRow } from "icons.slint";
+import { S, SkinEdit } from "state.slint";
+
+export global Sections {
+    out property <[{name: string, icon: string}]> list: [
+        { name: "Colors", icon: Ico.colors },
+        { name: "Fonts", icon: Ico.fonts },
+        { name: "Wallpaper", icon: Ico.wallpapers },
+        { name: "Island", icon: Ico.island },
+        { name: "Control Center", icon: Ico.corner },
+        { name: "Dock", icon: Ico.dock },
+        { name: "Widgets", icon: Ico.widgets2 },
+        { name: "Glow", icon: Ico.glow },
+        { name: "Design", icon: Ico.design },
+    ];
+    // The order in the sidebar: Design first.
+    out property <[int]> order: [8, 0, 1, 2, 3, 4, 5, 6, 7];
+    out property <[color]> swatches: [#ff9f6e, #ff6b9d, #b57bff, #4fa8ff, #5fe0b0, #ffd36e, #e58aa9, #ffffff];
+    out property <[string]> swatch-names: ["Apricot", "Rose", "Lilac", "Sky", "Mint", "Lemon", "Coral", "White"];
+    out property <[string]> curated: ["Inter", "Segoe UI Variable Display", "Bahnschrift", "Cascadia Code", "Georgia", "Nunito"];
+}
+
+// The editor's own sidebar: back, template name, sections.
+export component EditorNav inherits VerticalLayout {
+    spacing: 4px;
+    alignment: start;
+    Rectangle {
+        height: 36px;
+        border-radius: 12px;
+        background: bk.has-hover ? T.wash(0.07) : transparent;
+        HorizontalLayout {
+            padding-left: 10px;
+            spacing: 8px;
+            Icon {
+                d: Ico.back;
+                size: 16px;
+                weight: 2px;
+                y: (parent.height - self.height) / 2;
+                color: T.ink-2;
+            }
+            Text {
+                text: "All templates";
+                color: T.ink-2;
+                font-size: 13px;
+                font-weight: 500;
+                vertical-alignment: center;
+            }
+        }
+        bk := TouchArea {
+            mouse-cursor: pointer;
+            clicked => { S.page = 0; }
+        }
+    }
+    VerticalLayout {
+        padding: 10px;
+        padding-bottom: 16px;
+        spacing: 3px;
+        Text {
+            text: S.d.name;
+            color: T.ink;
+            font-size: 18px;
+            font-weight: 700;
+            overflow: elide;
+        }
+        Text {
+            text: S.applied ? "Applied to your desktop" : (S.dirty ? "Unsaved changes" : "No changes yet");
+            color: S.applied ? T.good : (S.dirty ? T.hint : T.ink-3);
+            font-size: 12.5px;
+        }
+    }
+    for i in Sections.order: NavItem {
+        text: Sections.list[i].name;
+        icon: Sections.list[i].icon;
+        on: S.section == i;
+        clicked => {
+            S.section = i;
+            S.cc-open = i == 4;
+        }
+    }
+}
+
+component Section inherits VerticalLayout {
+    in property <string> title;
+    spacing: 10px;
+    if root.title != "": Heading {
+        text: root.title;
+    }
+}
+
+// While the mouse is on a color picker, dragging picks a color instead of
+// scrolling the panel.
+global Picking {
+    in-out property <bool> on;
+}
+
+// Any color: ready-made swatches, a full picker, and a hex code.
+export component ColorField inherits VerticalLayout {
+    in property <color> c;
+    in property <string> label;
+    callback picked(color);
+    property <bool> open;
+    // The picker's own hue, saturation and brightness: a gray or black color
+    // has no hue, so it is remembered here while you drag.
+    property <float> h;
+    property <float> s;
+    property <float> v;
+    function read() {
+        h = c.to-hsv().hue;
+        s = c.to-hsv().saturation;
+        v = c.to-hsv().value;
+        code.text = S.hex-of(c);
+    }
+    function send() {
+        root.picked(hsv(h, s, v));
+        code.text = S.hex-of(hsv(h, s, v));
+    }
+    changed c => {
+        if (!sv.pressed && !hue.pressed && !code.has-focus) {
+            read();
+        }
+    }
+    init => { read(); }
+    spacing: 10px;
+    HorizontalLayout {
+        spacing: 8px;
+        alignment: start;
+        for sw[i] in Sections.swatches: Swatch {
+            width: 28px;
+            height: 28px;
+            tint: sw;
+            name: root.label + ": " + Sections.swatch-names[i];
+            on: root.c == sw;
+            clicked => {
+                root.picked(sw);
+            }
+        }
+        Rectangle {
+            width: 28px;
+            height: 28px;
+            border-radius: 14px;
+            background: @conic-gradient(#ff5a5a 0deg, #ffd34d 60deg, #57d36b 120deg, #45c8ff 180deg, #6a6bff 240deg, #ff5ad0 300deg, #ff5a5a 360deg);
+            accessible-role: button;
+            accessible-label: root.label + ": any color";
+            accessible-expanded: root.open;
+            Rectangle {
+                width: 16px;
+                height: 16px;
+                border-radius: 8px;
+                background: root.c;
+                border-width: 2px;
+                border-color: #ffffff;
+            }
+            TouchArea {
+                mouse-cursor: pointer;
+                clicked => {
+                    root.open = !root.open;
+                    root.read();
+                }
+            }
+        }
+    }
+    if root.open: Rectangle {
+        height: 132px;
+        border-radius: 14px;
+        clip: true;
+        background: hsv(root.h, 1, 1);
+        Rectangle {
+            background: @linear-gradient(90deg, #ffffff 0%, #ffffff00 100%);
+        }
+        Rectangle {
+            background: @linear-gradient(180deg, #00000000 0%, #000000 100%);
+        }
+        Rectangle {
+            x: clamp(root.s, 0, 1) * parent.width - 9px;
+            y: (1 - clamp(root.v, 0, 1)) * parent.height - 9px;
+            width: 18px;
+            height: 18px;
+            border-radius: 9px;
+            border-width: 3px;
+            border-color: #ffffff;
+            background: root.c;
+            drop-shadow-blur: 6px;
+            drop-shadow-color: #00000066;
+        }
+        svt := TouchArea {
+            mouse-cursor: crosshair;
+            changed pressed => { sv.pressed = self.pressed; }
+            changed has-hover => { Picking.on = self.has-hover; }
+            function at() {
+                root.s = clamp(self.mouse-x / self.width, 0, 1);
+                root.v = 1 - clamp(self.mouse-y / self.height, 0, 1);
+                root.send();
+            }
+            pointer-event(e) => {
+                if (e.kind == PointerEventKind.down) {
+                    at();
+                }
+            }
+            moved => { at(); }
+        }
+    }
+    if root.open: Rectangle {
+        height: 18px;
+        border-radius: 9px;
+        background: @linear-gradient(90deg, #ff0000 0%, #ffff00 16.7%, #00ff00 33.3%, #00ffff 50%, #0000ff 66.7%, #ff00ff 83.3%, #ff0000 100%);
+        Rectangle {
+            x: clamp(root.h / 360, 0, 1) * (parent.width - 18px);
+            width: 18px;
+            height: 18px;
+            border-radius: 9px;
+            border-width: 3px;
+            border-color: #ffffff;
+            background: hsv(root.h, 1, 1);
+            drop-shadow-blur: 6px;
+            drop-shadow-color: #00000066;
+        }
+        TouchArea {
+            mouse-cursor: pointer;
+            changed pressed => { hue.pressed = self.pressed; }
+            changed has-hover => { Picking.on = self.has-hover; }
+            function at() {
+                root.h = clamp((self.mouse-x - 9px) / (self.width - 18px), 0, 1) * 359.9;
+                // A gray has no hue to change: give it some color first.
+                if (root.s < 0.05) {
+                    root.s = 0.6;
+                }
+                if (root.v < 0.1) {
+                    root.v = 0.8;
+                }
+                root.send();
+            }
+            pointer-event(e) => {
+                if (e.kind == PointerEventKind.down) {
+                    at();
+                }
+            }
+            moved => { at(); }
+        }
+    }
+    Rectangle {
+        // Shared with the picker above, which comes and goes.
+        height: root.open ? 36px : 0px;
+        visible: root.open;
+        clip: true;
+        border-radius: 11px;
+        background: T.wash(0.08);
+        border-width: code.has-focus ? 1.5px : 0px;
+        border-color: T.accent;
+        sv := Rectangle { property <bool> pressed; width: 0px; height: 0px; }
+        hue := Rectangle { property <bool> pressed; width: 0px; height: 0px; }
+        Text {
+            x: 12px;
+            text: "Hex";
+            color: T.ink-2;
+            font-size: 13px;
+            vertical-alignment: center;
+            height: parent.height;
+        }
+        code := TextInput {
+            x: 52px;
+            width: parent.width - 64px;
+            height: parent.height;
+            color: T.ink;
+            font-size: 13.5px;
+            single-line: true;
+            vertical-alignment: center;
+            accessible-label: root.label + " hex code";
+            edited => {
+                // Only complete codes change the color.
+                if (S.from-hex(self.text, root.c) != root.c) {
+                    root.picked(S.from-hex(self.text, root.c));
+                }
+            }
+            accepted => { root.read(); }
+        }
+    }
+}
+
+// A slider with its name and value above it.
+component ValueRow inherits VerticalLayout {
+    in property <string> title;
+    in property <string> shown;
+    in property <float> value;
+    in property <float> min;
+    in property <float> max;
+    callback moved(float);
+    spacing: 6px;
+    HorizontalLayout {
+        Heading {
+            text: root.title;
+            horizontal-stretch: 1;
+        }
+        Text {
+            text: root.shown;
+            color: T.ink-2;
+            font-size: 13px;
+            vertical-alignment: bottom;
+        }
+    }
+    Slider {
+        value: root.value;
+        min: root.min;
+        max: root.max;
+        label: root.title;
+        changed(v) => { root.moved(v); }
+    }
+}
+
+// The Design section: every part of the look, for everything or one part.
+component DesignPanel inherits VerticalLayout {
+    property <SkinEdit> k: S.skins[S.scope];
+    property <bool> on: S.scope == 0 || k.own;
+    spacing: 14px;
+    function num(what: string, v: float) { S.design-num(S.scope, what, v); }
+    VerticalLayout {
+        spacing: 8px;
+        Heading {
+            text: "Change the look of";
+        }
+        Seg {
+            items: ["All", "Island", "Dock", "Widgets", "Center"];
+            current: S.scope;
+            picked(i) => {
+                S.scope = i;
+                if (i == 4) {
+                    S.cc-open = true;
+                }
+            }
+        }
+    }
+    if S.scope > 0: SwitchRow {
+        title: "Its own look";
+        sub: root.on ? "Off makes it follow All again" : "It follows All now. Turn on to change only this part";
+        on: root.k.own;
+        toggled => { root.num("own", self.on ? 0 : 1); }
+    }
+    if root.on: VerticalLayout {
+        spacing: 8px;
+        Heading {
+            text: "Start from a look";
+        }
+        HorizontalLayout {
+            spacing: 8px;
+            for l in [
+                { id: "dark", n: "Dark", bg: #2c1f44, a: #ff9f6e, e: #ffffff33 },
+                { id: "glass", n: "Glass", bg: #8d7fae66, a: #ffffff, e: #ffffffb0 },
+                { id: "black", n: "Black", bg: #0e0e0e, a: #ffffff, e: #ffffff1f },
+                { id: "pink", n: "Light", bg: #ffffff, a: #e58aa9, e: #e58aa955 },
+            ]: Rectangle {
+                height: 62px;
+                horizontal-stretch: 1;
+                min-width: 10px;
+                preferred-width: 10px;
+                border-radius: 14px;
+                background: lt.has-hover ? T.wash(0.11) : T.wash(0.06);
+                accessible-role: button;
+                accessible-label: l.n + " look";
+                Rectangle {
+                    y: 11px;
+                    width: 34px;
+                    height: 20px;
+                    border-radius: 7px;
+                    background: l.bg;
+                    border-width: 1px;
+                    border-color: l.e;
+                    Rectangle {
+                        x: 6px;
+                        width: 14px;
+                        height: 4px;
+                        border-radius: 2px;
+                        background: l.a;
+                    }
+                }
+                Text {
+                    y: 38px;
+                    text: l.n;
+                    color: T.ink;
+                    font-size: 12px;
+                    font-weight: 600;
+                }
+                lt := TouchArea {
+                    mouse-cursor: pointer;
+                    clicked => { S.wear(S.scope, l.id); }
+                }
+            }
+        }
+        Text {
+            text: "Changes the panels only. Your colors, bows, fonts and wallpaper stay.";
+            color: T.ink-2;
+            font-size: 12px;
+            wrap: word-wrap;
+        }
+    }
+    if root.on: VerticalLayout {
+        spacing: 8px;
+        Heading {
+            text: "Material";
+        }
+        Seg {
+            items: ["Frosted", "Clear glass", "Solid"];
+            current: root.k.material;
+            picked(i) => { root.num("material", i); }
+        }
+    }
+    if root.on && root.k.material != 2: ValueRow {
+        title: "See-through";
+        shown: round(root.k.clear) + "%";
+        value: root.k.clear;
+        min: 0;
+        max: 95;
+        moved(v) => { root.num("clear", v); }
+    }
+    if root.on && root.k.material != 2: SwitchRow {
+        title: "Blur what's behind";
+        sub: "Windows sets how strong the blur is";
+        on: root.k.blur;
+        toggled => { root.num("blur", self.on ? 0 : 1); }
+    }
+    if root.on: VerticalLayout {
+        spacing: 8px;
+        Heading {
+            text: "Panel color";
+        }
+        ColorField {
+            label: "Panel color";
+            c: root.k.color;
+            picked(c) => { S.design-color(S.scope, "panel", c); }
+        }
+    }
+    if root.on: SwitchRow {
+        title: "Pick the text color for me";
+        sub: "Always readable on the panel color";
+        on: root.k.text-auto;
+        toggled => { root.num("text-auto", self.on ? 0 : 1); }
+    }
+    if root.on && !root.k.text-auto: ColorField {
+        label: "Text color";
+        c: root.k.text;
+        picked(c) => { S.design-color(S.scope, "text", c); }
+    }
+    if root.on && !root.k.readable: Text {
+        text: "This text is hard to read on that panel color.";
+        color: T.warn;
+        font-size: 12.5px;
+        wrap: word-wrap;
+    }
+    if root.on: VerticalLayout {
+        spacing: 8px;
+        Heading {
+            text: "Edge";
+        }
+        Seg {
+            items: ["None", "Thin line", "Shine"];
+            current: root.k.edge;
+            picked(i) => { root.num("edge", i); }
+        }
+    }
+    if root.on: ValueRow {
+        title: "Roundness";
+        shown: root.k.round < 1 ? "Square" : round(root.k.round) + "%";
+        value: root.k.round;
+        min: 0;
+        max: 140;
+        moved(v) => { root.num("round", v); }
+    }
+    if S.scope == 0: ValueRow {
+        title: "Spacing";
+        shown: round(S.deco.gap) + " px";
+        value: S.deco.gap;
+        min: 4;
+        max: 40;
+        moved(v) => { root.num("gap", v); }
+    }
+    if S.scope == 0: SwitchRow {
+        title: "Pick the clock color for me";
+        sub: "Readable on your wallpaper";
+        on: S.deco.clock-auto;
+        toggled => { root.num("clock-auto", self.on ? 0 : 1); }
+    }
+    if S.scope == 0 && !S.deco.clock-auto: ColorField {
+        label: "Clock color";
+        c: S.deco.clock-c;
+        picked(c) => { S.design-color(0, "clock", c); }
+    }
+    if S.scope == 0: VerticalLayout {
+        spacing: 4px;
+        Heading {
+            text: "Decorations";
+        }
+        for d in [
+            { id: "bow-island", t: "Bow on the island", on: S.deco.bow-island },
+            { id: "bow-dock", t: "Bow on the dock", on: S.deco.bow-dock },
+            { id: "bow-battery", t: "Battery made of bows", on: S.deco.bow-battery },
+            { id: "face", t: "Smile and cheeks", on: S.deco.face },
+            { id: "tiles", t: "Same tile behind every dock icon", on: S.deco.tiles },
+            { id: "simple", t: "Simple cards", on: S.deco.simple },
+        ]: SwitchRow {
+            title: d.t;
+            sub: d.id == "simple" ? "Bars, and this week instead of the month" : "";
+            on: d.on;
+            toggled => { root.num(d.id, self.on ? 0 : 1); }
+        }
+    }
+    if S.scope == 0: SwitchRow {
+        title: "Bows in their own color";
+        sub: "Off uses the main color";
+        on: S.deco.bow-own;
+        toggled => { root.num("bow-own", self.on ? 0 : 1); }
+    }
+    if S.scope == 0 && S.deco.bow-own: ColorField {
+        label: "Bow color";
+        c: S.deco.bow-c;
+        picked(c) => { S.design-color(0, "bow", c); }
+    }
+}
+
+component ChipRow inherits HorizontalLayout {
+    spacing: 8px;
+    alignment: start;
+}
+
+// A part-color row: main color, or one of its own.
+component PartColor inherits VerticalLayout {
+    in property <string> name;
+    in property <bool> own;
+    in property <color> c;
+    callback set-own(bool);
+    callback set-color(color);
+    spacing: 8px;
+    Rectangle {
+        height: 46px;
+        border-radius: 12px;
+        background: T.wash(0.05);
+        HorizontalLayout {
+            padding-left: 12px;
+            padding-right: 8px;
+            spacing: 10px;
+            Text {
+                text: root.name;
+                color: T.ink;
+                font-size: 13.5px;
+                vertical-alignment: center;
+                horizontal-stretch: 1;
+            }
+            Rectangle {
+                width: 18px;
+                height: 18px;
+                y: (parent.height - self.height) / 2;
+                border-radius: 9px;
+                background: root.own ? root.c : S.d.accent;
+                border-width: 1px;
+                border-color: T.wash(0.20);
+            }
+            Text {
+                text: root.own ? "Own color" : "Main color";
+                color: T.ink-2;
+                font-size: 12.5px;
+                vertical-alignment: center;
+                width: 70px;
+            }
+            Switch {
+                y: (parent.height - self.height) / 2;
+                on: root.own;
+                label: root.name + " has its own color";
+                toggled => { root.set-own(!self.on); }
+            }
+        }
+    }
+    if root.own: ColorField {
+        label: root.name;
+        c: root.c;
+        picked(c) => { root.set-color(c); }
+    }
+}
+
+component FontGrid inherits VerticalLayout {
+    in property <string> title;
+    in property <string> sample;
+    in property <string> current;
+    callback picked(string);
+    property <bool> show-pc;
+    spacing: 10px;
+    Heading {
+        text: root.title;
+    }
+    for row in 2: HorizontalLayout {
+        spacing: 8px;
+        for col in 3: Rectangle {
+            property <string> f: Sections.curated[row * 3 + col];
+            height: 64px;
+            horizontal-stretch: 1;
+            min-width: 10px;
+            preferred-width: 10px;
+            border-radius: 14px;
+            background: root.current == f ? T.accent.with-alpha(0.18) : (fa.has-hover ? T.wash(0.08) : T.wash(0.06));
+            border-width: root.current == f ? 1.5px : 0px;
+            border-color: T.accent;
+            accessible-role: button;
+            accessible-label: f;
+            VerticalLayout {
+                alignment: center;
+                spacing: 2px;
+                Text {
+                    text: root.sample;
+                    font-family: f;
+                    font-size: 22px;
+                    font-weight: 500;
+                    color: T.ink;
+                    horizontal-alignment: center;
+                }
+                Text {
+                    text: f == "Segoe UI Variable Display" ? "Segoe UI" : f;
+                    font-size: 11px;
+                    color: T.ink-2;
+                    horizontal-alignment: center;
+                    overflow: elide;
+                }
+            }
+            fa := TouchArea {
+                mouse-cursor: pointer;
+                clicked => { root.picked(f); }
+            }
+        }
+    }
+    Rectangle {
+        height: 40px;
+        border-radius: 12px;
+        background: pc.has-hover ? T.wash(0.07) : T.wash(0.05);
+        HorizontalLayout {
+            padding-left: 12px;
+            padding-right: 12px;
+            Text {
+                text: "From my PC";
+                color: T.ink-2;
+                font-size: 13px;
+                vertical-alignment: center;
+                horizontal-stretch: 1;
+            }
+            Text {
+                text: Sections.curated[0] == root.current || Sections.curated[1] == root.current || Sections.curated[2] == root.current || Sections.curated[3] == root.current || Sections.curated[4] == root.current || Sections.curated[5] == root.current ? (root.show-pc ? "Hide list" : "Choose") : root.current;
+                color: T.ink;
+                font-size: 13px;
+                font-weight: 600;
+                vertical-alignment: center;
+            }
+        }
+        pc := TouchArea {
+            mouse-cursor: pointer;
+            clicked => { root.show-pc = !root.show-pc; }
+        }
+    }
+    if root.show-pc: Rectangle {
+        height: 220px;
+        border-radius: 12px;
+        background: T.wash(0.04);
+        clip: true;
+        Flickable {
+            content-height: S.pc-fonts.length * 34px + 8px;
+            for f[i] in S.pc-fonts: Rectangle {
+                y: 4px + i * 34px;
+                height: 34px;
+                x: 4px;
+                width: parent.width - 8px;
+                border-radius: 9px;
+                background: root.current == f ? T.accent.with-alpha(0.2) : (fl.has-hover ? T.wash(0.07) : transparent);
+                Text {
+                    x: 10px;
+                    text: f;
+                    font-family: f;
+                    font-size: 14px;
+                    color: T.ink;
+                    vertical-alignment: center;
+                    overflow: elide;
+                    width: parent.width - 20px;
+                }
+                fl := TouchArea {
+                    mouse-cursor: pointer;
+                    clicked => {
+                        root.picked(f);
+                        root.show-pc = false;
+                    }
+                }
+            }
+        }
+    }
+}
+
+export component EditorPage inherits Rectangle {
+    property <length> panel-w: 372px;
+    property <length> area-w: root.width - root.panel-w - 24px;
+    property <float> k: min((root.area-w - 16px) / 1440px, (root.height - 140px) / 900px);
+
+    // The preview sits a little above the middle of the free space.
+    property <length> py: 66px + max(0px, root.height - 66px - 900px * root.k - 44px) * 0.4;
+
+    // ---------- header ----------
+    HorizontalLayout {
+        x: 0;
+        y: 8px;
+        width: root.area-w;
+        height: 44px;
+        spacing: 8px;
+        Text {
+            text: Sections.list[S.section].name;
+            color: T.ink;
+            font-size: 22px;
+            font-weight: 700;
+            vertical-alignment: center;
+            horizontal-stretch: 1;
+            overflow: elide;
+        }
+        VerticalLayout {
+            alignment: center;
+            Ghost {
+                text: "Reset";
+                tinted: false;
+                h: 36px;
+                clicked => { S.reset(); }
+            }
+        }
+        VerticalLayout {
+            alignment: center;
+            Ghost {
+                text: "Save as my template";
+                h: 36px;
+                clicked => { S.save-template(); }
+            }
+        }
+        VerticalLayout {
+            alignment: center;
+            Primary {
+                text: S.applied ? "Applied" : "Apply";
+                done: S.applied;
+                h: 36px;
+                clicked => { S.apply(); }
+            }
+        }
+    }
+
+    // ---------- live preview ----------
+    Rectangle {
+        x: (root.area-w - self.width) / 2;
+        y: root.py;
+        width: 1440px * root.k;
+        height: 900px * root.k;
+        border-radius: 16px;
+        clip: true;
+        drop-shadow-blur: 50px;
+        drop-shadow-offset-y: 22px;
+        drop-shadow-color: #08041280;
+        MiniDesk {
+            t: S.preview;
+            k: root.k;
+            cc-open: S.cc-open;
+            show-window: S.show-window;
+            time: S.time;
+            date: S.date;
+        }
+        Rectangle {
+            border-radius: 16px;
+            border-width: 1px;
+            border-color: T.wash(0.14);
+        }
+    }
+    HorizontalLayout {
+        x: (root.area-w - 1440px * root.k) / 2;
+        y: root.py + 900px * root.k + 14px;
+        width: 1440px * root.k;
+        height: 32px;
+        spacing: 6px;
+        Text {
+            text: S.status != "" ? S.status : "Live preview. Press Apply to use it.";
+            color: T.ink-2;
+            font-size: 12.5px;
+            vertical-alignment: center;
+            horizontal-stretch: 1;
+            wrap: word-wrap;
+        }
+        Chip {
+            text: "Open a window";
+            on: S.show-window;
+            h: 30px;
+            font-size: 12.5px;
+            clicked => { S.show-window = !S.show-window; }
+        }
+        Chip {
+            text: "Open Control Center";
+            on: S.cc-open;
+            h: 30px;
+            font-size: 12.5px;
+            clicked => { S.cc-open = !S.cc-open; }
+        }
+    }
+
+    // ---------- settings for the chosen section ----------
+    Glass {
+        x: root.width - root.panel-w;
+        y: 0;
+        width: root.panel-w;
+        height: root.height;
+        radius: 24px;
+        clip: true;
+        Flickable {
+            content-height: body.preferred-height + 48px;
+            interactive: !Picking.on;
+            body := VerticalLayout {
+                x: 20px;
+                y: 22px;
+                width: parent.width - 40px;
+                spacing: 22px;
+                alignment: start;
+
+                // ===== Design =====
+                if S.section == 8: DesignPanel { }
+
+                // ===== Colors =====
+                if S.section == 0: Section {
+                    title: "Main color";
+                    ColorField {
+                        label: "Main color";
+                        c: S.d.accent;
+                        picked(c) => {
+                            S.d.accent = c;
+                            S.d.accent-auto = false;
+                            S.changed();
+                        }
+                    }
+                    Text {
+                        text: "Used for the island glow, dock dots, widget rings and buttons.";
+                        color: T.ink-2;
+                        font-size: 12.5px;
+                        wrap: word-wrap;
+                    }
+                    SwitchRow {
+                        title: "Match the wallpaper";
+                        sub: "Picks the main color from your wallpaper";
+                        on: S.d.accent-auto;
+                        toggled => {
+                            S.d.accent-auto = !self.on;
+                            S.changed();
+                        }
+                    }
+                    Heading {
+                        text: "Different color for one part";
+                    }
+                    PartColor {
+                        name: "Island";
+                        own: S.d.island-own;
+                        c: S.d.island-c;
+                        set-own(v) => {
+                            S.d.island-own = v;
+                            S.changed();
+                        }
+                        set-color(c) => {
+                            S.d.island-c = c;
+                            S.changed();
+                        }
+                    }
+                    PartColor {
+                        name: "Dock";
+                        own: S.d.dock-own;
+                        c: S.d.dock-c;
+                        set-own(v) => {
+                            S.d.dock-own = v;
+                            S.changed();
+                        }
+                        set-color(c) => {
+                            S.d.dock-c = c;
+                            S.changed();
+                        }
+                    }
+                    PartColor {
+                        name: "Widgets";
+                        own: S.d.widgets-own;
+                        c: S.d.widgets-c;
+                        set-own(v) => {
+                            S.d.widgets-own = v;
+                            S.changed();
+                        }
+                        set-color(c) => {
+                            S.d.widgets-c = c;
+                            S.changed();
+                        }
+                    }
+                    PartColor {
+                        name: "Control Center";
+                        own: S.d.cc-own;
+                        c: S.d.cc-c;
+                        set-own(v) => {
+                            S.d.cc-own = v;
+                            S.changed();
+                        }
+                        set-color(c) => {
+                            S.d.cc-c = c;
+                            S.changed();
+                        }
+                    }
+                }
+
+                // ===== Fonts =====
+                if S.section == 1: FontGrid {
+                    title: "Clock font";
+                    sample: "9:41";
+                    current: S.d.clock-font;
+                    picked(f) => {
+                        S.d.clock-font = f;
+                        S.changed();
+                    }
+                }
+                if S.section == 1: FontGrid {
+                    title: "Text font";
+                    sample: "Aa";
+                    current: S.d.text-font;
+                    picked(f) => {
+                        S.d.text-font = f;
+                        S.changed();
+                    }
+                }
+
+                // ===== Wallpaper =====
+                if S.section == 2: Section {
+                    title: "Wallpaper";
+                    for row in ceil(S.walls.length / 2): HorizontalLayout {
+                        spacing: 10px;
+                        for col in 2: wcell := Rectangle {
+                            property <int> i: row * 2 + col;
+                            horizontal-stretch: 1;
+                            height: self.i < S.walls.length ? 116px : 0px;
+                            if wcell.i < S.walls.length: VerticalLayout {
+                                spacing: 6px;
+                                Rectangle {
+                                    height: 88px;
+                                    border-radius: 12px;
+                                    clip: true;
+                                    background: #000;
+                                    Image {
+                                        width: parent.width;
+                                        height: parent.height;
+                                        source: S.walls[wcell.i].img;
+                                        image-fit: cover;
+                                    }
+                                    if S.walls[wcell.i].video: Rectangle {
+                                        x: 8px;
+                                        y: parent.height - 30px;
+                                        width: 60px;
+                                        height: 22px;
+                                        border-radius: 11px;
+                                        background: #00000080;
+                                        Text {
+                                            text: "▶ Video";
+                                            color: #fff;
+                                            font-size: 11px;
+                                            font-weight: 600;
+                                            horizontal-alignment: center;
+                                            vertical-alignment: center;
+                                        }
+                                    }
+                                    Rectangle {
+                                        border-radius: 12px;
+                                        border-width: S.d.wall == S.walls[wcell.i].path ? 2px : 1px;
+                                        border-color: S.d.wall == S.walls[wcell.i].path ? T.accent : T.wash(0.14);
+                                    }
+                                    TouchArea {
+                                        mouse-cursor: pointer;
+                                        clicked => {
+                                            S.d.wall = S.walls[wcell.i].path;
+                                            S.changed();
+                                        }
+                                    }
+                                }
+                                Text {
+                                    text: S.walls[wcell.i].name;
+                                    color: T.ink-2;
+                                    font-size: 12.5px;
+                                    overflow: elide;
+                                }
+                            }
+                        }
+                    }
+                    HorizontalLayout {
+                        spacing: 10px;
+                        Ghost {
+                            text: "Add image…";
+                            horizontal-stretch: 1;
+                            clicked => { S.add-image(); }
+                        }
+                        Ghost {
+                            text: "Add video…";
+                            horizontal-stretch: 1;
+                            clicked => { S.add-video(); }
+                        }
+                    }
+                    Text {
+                        text: "Images: JPG, PNG, WebP. Videos: MP4 or WMV.";
+                        color: T.ink-3;
+                        font-size: 12px;
+                    }
+                }
+                if S.section == 2: Section {
+                    title: "Darken";
+                    Slider {
+                        value: S.d.dim;
+                        min: 0;
+                        max: 60;
+                        label: "Darken the wallpaper";
+                        changed(v) => {
+                            S.d.dim = v;
+                            S.changed();
+                        }
+                    }
+                    Text {
+                        text: round(S.d.dim) + "% darker, so widgets stay easy to read";
+                        color: T.ink-2;
+                        font-size: 12px;
+                    }
+                }
+                if S.section == 2: Section {
+                    title: "Fit";
+                    Seg {
+                        items: ["Fill", "Fit", "Center"];
+                        current: S.d.fit;
+                        picked(i) => {
+                            S.d.fit = i;
+                            S.changed();
+                        }
+                    }
+                }
+                if S.section == 2: Section {
+                    title: "Video wallpapers";
+                    SwitchRow {
+                        title: "Pause behind full-screen apps";
+                        sub: "Saves power while you work or play";
+                        on: S.d.vid-pause;
+                        toggled => {
+                            S.d.vid-pause = !self.on;
+                            S.changed();
+                        }
+                    }
+                    SwitchRow {
+                        title: "Play on battery";
+                        sub: "Off shows a still frame on battery";
+                        on: S.d.vid-batt;
+                        toggled => {
+                            S.d.vid-batt = !self.on;
+                            S.changed();
+                        }
+                    }
+                }
+
+                // ===== Island =====
+                if S.section == 3: Seg {
+                    items: ["Look", "Behaviour", "Content", "Moods"];
+                    current: S.island-tab;
+                    picked(i) => { S.island-tab = i; }
+                }
+                if S.section == 3 && S.island-tab == 0: Section {
+                    SwitchRow {
+                        title: "Show the island";
+                        on: S.d.island;
+                        toggled => {
+                            S.d.island = !self.on;
+                            S.changed();
+                        }
+                    }
+                    Heading {
+                        text: "When a window is open";
+                    }
+                    Seg {
+                        items: ["Under it", "Show on hover", "Always on top"];
+                        current: S.d.island-when;
+                        picked(i) => {
+                            S.d.island-when = i;
+                            S.changed();
+                        }
+                    }
+                    Text {
+                        text: S.d.island-when == 0 ? "It stays on the desktop, under your apps." : (S.d.island-when == 1 ? "On the desktop it's always there. With a window open it slides away; touch the top middle of the screen to bring it back." : "It stays above every window.");
+                        color: T.ink-2;
+                        font-size: 12px;
+                        wrap: word-wrap;
+                    }
+                    Heading {
+                        text: "Size";
+                    }
+                    ChipRow {
+                        for o in [{ v: "s", l: "Small" }, { v: "m", l: "Medium" }, { v: "l", l: "Large" }]: Chip {
+                            text: o.l;
+                            on: S.d.isize == o.v;
+                            clicked => {
+                                S.d.isize = o.v;
+                                S.changed();
+                            }
+                        }
+                    }
+                    Heading {
+                        text: "Eyes";
+                    }
+                    ChipRow {
+                        for o in [{ v: "round", l: "Round" }, { v: "pill", l: "Pill" }, { v: "happy", l: "Happy" }]: Chip {
+                            text: o.l;
+                            on: S.d.eye-style == o.v && S.d.eyes;
+                            clicked => {
+                                S.d.eye-style = o.v;
+                                S.d.eyes = true;
+                                S.changed();
+                            }
+                        }
+                        Chip {
+                            text: "No eyes";
+                            on: !S.d.eyes;
+                            clicked => {
+                                S.d.eyes = false;
+                                S.changed();
+                            }
+                        }
+                    }
+                    Text {
+                        text: "More eye designs are coming.";
+                        color: T.ink-3;
+                        font-size: 12px;
+                    }
+                }
+                if S.section == 3 && S.island-tab == 1: Section {
+                    Heading {
+                        text: "On hover, show";
+                    }
+                    ChipRow {
+                        Chip {
+                            text: "What is playing";
+                            on: S.d.hover == 0;
+                            clicked => {
+                                S.d.hover = 0;
+                                S.changed();
+                            }
+                        }
+                        Chip {
+                            text: "Nothing";
+                            on: S.d.hover == 1;
+                            clicked => {
+                                S.d.hover = 1;
+                                S.changed();
+                            }
+                        }
+                    }
+                    Heading {
+                        text: "Fall asleep after";
+                    }
+                    ChipRow {
+                        for o[i] in ["1 min", "5 min", "10 min", "Never"]: Chip {
+                            text: o;
+                            on: S.d.sleep == i;
+                            clicked => {
+                                S.d.sleep = i;
+                                S.changed();
+                            }
+                        }
+                    }
+                    SwitchRow {
+                        title: "Click opens the full panel";
+                        sub: "Clipboard, sound, widgets and more";
+                        on: S.d.click-opens;
+                        toggled => {
+                            S.d.click-opens = !self.on;
+                            S.changed();
+                        }
+                    }
+                    SwitchRow {
+                        title: "Eyes follow the cursor";
+                        sub: "Only while the island is resting";
+                        on: S.d.follow;
+                        toggled => {
+                            S.d.follow = !self.on;
+                            S.changed();
+                        }
+                    }
+                }
+                if S.section == 3 && S.island-tab == 2: Section {
+                    title: "Tabs in the full panel";
+                    SwitchRow {
+                        title: "Notifications";
+                        sub: "Your apps' notifications come in a later update";
+                        on: S.d.tab-notifications;
+                        toggled => {
+                            S.d.tab-notifications = !self.on;
+                            S.changed();
+                        }
+                    }
+                    SwitchRow {
+                        title: "Clipboard";
+                        sub: "The last things you copied";
+                        on: S.d.tab-clipboard;
+                        toggled => {
+                            S.d.tab-clipboard = !self.on;
+                            S.changed();
+                        }
+                    }
+                    SwitchRow {
+                        title: "Sound";
+                        sub: "Volume and mute";
+                        on: S.d.tab-sound;
+                        toggled => {
+                            S.d.tab-sound = !self.on;
+                            S.changed();
+                        }
+                    }
+                    SwitchRow {
+                        title: "Widgets";
+                        sub: "CPU, memory and storage at a glance";
+                        on: S.d.tab-widgets;
+                        toggled => {
+                            S.d.tab-widgets = !self.on;
+                            S.changed();
+                        }
+                    }
+                    SwitchRow {
+                        title: "Tray";
+                        sub: "Tray icons come in a later update";
+                        on: S.d.tab-tray;
+                        toggled => {
+                            S.d.tab-tray = !self.on;
+                            S.changed();
+                        }
+                    }
+                }
+                if S.section == 3 && S.island-tab == 3: Section {
+                    title: "Moods";
+                    SwitchRow {
+                        title: "Blink";
+                        sub: "Blinks now and then";
+                        on: S.d.mood-blink;
+                        toggled => {
+                            S.d.mood-blink = !self.on;
+                            S.changed();
+                        }
+                    }
+                    SwitchRow {
+                        title: "Sleepy";
+                        sub: "Closes its eyes when you are away";
+                        on: S.d.mood-sleepy;
+                        toggled => {
+                            S.d.mood-sleepy = !self.on;
+                            S.changed();
+                        }
+                    }
+                    SwitchRow {
+                        title: "Startled";
+                        sub: "Wide eyes when a notification arrives (with notifications, later)";
+                        on: S.d.mood-startled;
+                        toggled => {
+                            S.d.mood-startled = !self.on;
+                            S.changed();
+                        }
+                    }
+                }
+
+                // ===== Corner & Control Center =====
+                if S.section == 4: Section {
+                    SwitchRow {
+                        title: "Use the corner";
+                        sub: "Point at the corner to open the Control Center";
+                        on: S.d.corner;
+                        toggled => {
+                            S.d.corner = !self.on;
+                            S.changed();
+                        }
+                    }
+                    Heading {
+                        text: "Which corner";
+                    }
+                    Rectangle {
+                        height: 150px;
+                        border-radius: 14px;
+                        background: T.wash(0.06);
+                        border-width: 1px;
+                        border-color: T.wash(0.10);
+                        for c in [{ v: "tl", l: "Top left" }, { v: "tr", l: "Top right" }, { v: "bl", l: "Bottom left" }, { v: "br", l: "Bottom right" }]: Rectangle {
+                            x: c.v == "tl" || c.v == "bl" ? 12px : parent.width - 12px - self.width;
+                            y: c.v == "tl" || c.v == "tr" ? 12px : parent.height - 12px - self.height;
+                            width: 64px;
+                            height: 44px;
+                            border-radius: 10px;
+                            background: S.d.corner-pos == c.v ? T.accent.with-alpha(0.22) : (ca.has-hover ? T.wash(0.08) : T.wash(0.05));
+                            accessible-role: button;
+                            accessible-label: c.l;
+                            Rectangle {
+                                x: (parent.width - 18px) / 2;
+                                y: (parent.height - 18px) / 2;
+                                width: 18px;
+                                height: 18px;
+                                border-radius: 6px;
+                                background: S.d.corner-pos == c.v ? T.accent : T.wash(0.30);
+                            }
+                            ca := TouchArea {
+                                mouse-cursor: pointer;
+                                clicked => {
+                                    S.d.corner-pos = c.v;
+                                    S.changed();
+                                }
+                            }
+                        }
+                    }
+                    Heading {
+                        text: "Square look";
+                    }
+                    Seg {
+                        items: ["Pops out on hover", "Small dot"];
+                        current: S.d.square;
+                        picked(i) => {
+                            S.d.square = i;
+                            S.changed();
+                        }
+                    }
+                }
+                if S.section == 4: Section {
+                    title: "Header shows";
+                    HorizontalLayout {
+                        spacing: 8px;
+                        Check {
+                            text: "Time";
+                            horizontal-stretch: 1;
+                            on: S.d.h-time;
+                            toggled => {
+                                S.d.h-time = !self.on;
+                                S.changed();
+                            }
+                        }
+                        Check {
+                            text: "Date";
+                            horizontal-stretch: 1;
+                            on: S.d.h-date;
+                            toggled => {
+                                S.d.h-date = !self.on;
+                                S.changed();
+                            }
+                        }
+                    }
+                    HorizontalLayout {
+                        spacing: 8px;
+                        Check {
+                            text: "Wi-Fi";
+                            horizontal-stretch: 1;
+                            on: S.d.h-wifi;
+                            toggled => {
+                                S.d.h-wifi = !self.on;
+                                S.changed();
+                            }
+                        }
+                        Check {
+                            text: "Battery";
+                            horizontal-stretch: 1;
+                            on: S.d.h-battery;
+                            toggled => {
+                                S.d.h-battery = !self.on;
+                                S.changed();
+                            }
+                        }
+                    }
+                    Check {
+                        text: "Settings button";
+                        on: S.d.h-settings;
+                        toggled => {
+                            S.d.h-settings = !self.on;
+                            S.changed();
+                        }
+                    }
+                }
+                if S.section == 4: Section {
+                    title: "Background apps";
+                    SwitchRow {
+                        title: "Show apps from the taskbar corner";
+                        sub: "The hidden icons, like your antivirus or chat apps. Click one to open it.";
+                        on: S.d.cc-tray;
+                        toggled => {
+                            S.d.cc-tray = !self.on;
+                            S.changed();
+                        }
+                    }
+                }
+                if S.section == 4: Section {
+                    title: "Tiles";
+                    HorizontalLayout {
+                        spacing: 8px;
+                        Check {
+                            text: "Wi-Fi";
+                            horizontal-stretch: 1;
+                            on: S.d.t-wifi;
+                            toggled => {
+                                S.d.t-wifi = !self.on;
+                                S.changed();
+                            }
+                        }
+                        Check {
+                            text: "Bluetooth";
+                            horizontal-stretch: 1;
+                            on: S.d.t-bluetooth;
+                            toggled => {
+                                S.d.t-bluetooth = !self.on;
+                                S.changed();
+                            }
+                        }
+                    }
+                    HorizontalLayout {
+                        spacing: 8px;
+                        Check {
+                            text: "Focus";
+                            horizontal-stretch: 1;
+                            on: S.d.t-focus;
+                            toggled => {
+                                S.d.t-focus = !self.on;
+                                S.changed();
+                            }
+                        }
+                        Check {
+                            text: "Cast";
+                            horizontal-stretch: 1;
+                            on: S.d.t-cast;
+                            toggled => {
+                                S.d.t-cast = !self.on;
+                                S.changed();
+                            }
+                        }
+                    }
+                    HorizontalLayout {
+                        spacing: 8px;
+                        Check {
+                            text: "Screenshot";
+                            horizontal-stretch: 1;
+                            on: S.d.t-screenshot;
+                            toggled => {
+                                S.d.t-screenshot = !self.on;
+                                S.changed();
+                            }
+                        }
+                        Check {
+                            text: "Night light";
+                            horizontal-stretch: 1;
+                            on: S.d.t-night;
+                            toggled => {
+                                S.d.t-night = !self.on;
+                                S.changed();
+                            }
+                        }
+                    }
+                    HorizontalLayout {
+                        spacing: 8px;
+                        Check {
+                            text: "Airplane";
+                            horizontal-stretch: 1;
+                            on: S.d.t-airplane;
+                            toggled => {
+                                S.d.t-airplane = !self.on;
+                                S.changed();
+                            }
+                        }
+                        Check {
+                            text: "Battery saver";
+                            horizontal-stretch: 1;
+                            on: S.d.t-saver;
+                            toggled => {
+                                S.d.t-saver = !self.on;
+                                S.changed();
+                            }
+                        }
+                    }
+                    Check {
+                        text: "Hotspot";
+                        on: S.d.t-hotspot;
+                        toggled => {
+                            S.d.t-hotspot = !self.on;
+                            S.changed();
+                        }
+                    }
+                }
+
+                // ===== Dock =====
+                if S.section == 5: Section {
+                    SwitchRow {
+                        title: "Show the dock";
+                        on: S.d.dock;
+                        toggled => {
+                            S.d.dock = !self.on;
+                            S.changed();
+                        }
+                    }
+                    Heading {
+                        text: "When a window is open";
+                    }
+                    Seg {
+                        items: ["Under it", "Show on hover", "Always on top"];
+                        current: S.d.dock-when;
+                        picked(i) => {
+                            S.d.dock-when = i;
+                            S.changed();
+                        }
+                    }
+                    Text {
+                        text: S.d.dock-when == 0 ? "It stays on the desktop, under your apps." : (S.d.dock-when == 1 ? "On the desktop it's always there. With a window open it slides away; touch the bottom middle of the screen to bring it back." : "It stays above every window.");
+                        color: T.ink-2;
+                        font-size: 12px;
+                        wrap: word-wrap;
+                    }
+                    Heading {
+                        text: "Pinned apps";
+                    }
+                    Rectangle {
+                        border-radius: 14px;
+                        background: T.wash(0.05);
+                        height: apps.preferred-height;
+                        apps := VerticalLayout {
+                            padding: 4px;
+                            for a[i] in S.dock-apps: Rectangle {
+                                height: 42px;
+                                HorizontalLayout {
+                                    padding-left: 8px;
+                                    padding-right: 4px;
+                                    spacing: 12px;
+                                    Rectangle {
+                                        width: 26px;
+                                        height: 26px;
+                                        y: 8px;
+                                        border-radius: 7px;
+                                        background: a.color;
+                                        Image {
+                                            width: 26px;
+                                            height: 26px;
+                                            source: a.icon;
+                                        }
+                                    }
+                                    Text {
+                                        text: a.name;
+                                        color: T.ink;
+                                        font-size: 13.5px;
+                                        vertical-alignment: center;
+                                        horizontal-stretch: 1;
+                                        overflow: elide;
+                                    }
+                                    Rectangle {
+                                        width: 28px;
+                                        height: 28px;
+                                        y: 7px;
+                                        border-radius: 14px;
+                                        background: un.has-hover ? T.wash(0.12) : transparent;
+                                        accessible-role: button;
+                                        accessible-label: "Unpin " + a.name;
+                                        Icon {
+                                            d: Ico.close;
+                                            size: 14px;
+                                            weight: 2.2px;
+                                            x: 7px;
+                                            y: 7px;
+                                            color: T.ink-3;
+                                        }
+                                        un := TouchArea {
+                                            mouse-cursor: pointer;
+                                            clicked => { S.unpin-app(i); }
+                                        }
+                                    }
+                                }
+                            }
+                            HorizontalLayout {
+                                spacing: 4px;
+                                Ghost {
+                                    text: "Pin another app…";
+                                    tinted: false;
+                                    horizontal-stretch: 1;
+                                    clicked => { S.pin-app(); }
+                                }
+                                Ghost {
+                                    text: "Use my taskbar pins";
+                                    tinted: false;
+                                    horizontal-stretch: 1;
+                                    clicked => { S.taskbar-pins(); }
+                                }
+                            }
+                        }
+                    }
+                }
+                if S.section == 5: Section {
+                    HorizontalLayout {
+                        Heading {
+                            text: "Icon size";
+                            horizontal-stretch: 1;
+                        }
+                        Text {
+                            text: round(S.d.dsize) + " px";
+                            vertical-alignment: bottom;
+                            color: T.ink-2;
+                            font-size: 13px;
+                        }
+                    }
+                    Slider {
+                        value: S.d.dsize;
+                        min: 36;
+                        max: 72;
+                        label: "Icon size";
+                        changed(v) => {
+                            S.d.dsize = v;
+                            S.changed();
+                        }
+                    }
+                    HorizontalLayout {
+                        Heading {
+                            text: "Magnify on hover";
+                            horizontal-stretch: 1;
+                        }
+                        Text {
+                            text: round(S.d.magnify) / 100 + "×";
+                            vertical-alignment: bottom;
+                            color: T.ink-2;
+                            font-size: 13px;
+                        }
+                    }
+                    Slider {
+                        value: S.d.magnify;
+                        min: 100;
+                        max: 200;
+                        label: "Magnify on hover";
+                        changed(v) => {
+                            S.d.magnify = v;
+                            S.changed();
+                        }
+                    }
+                    Heading {
+                        text: "When you open an app";
+                    }
+                    ChipRow {
+                        for o[i] in ["Hop", "Squash", "Zoom", "None"]: Chip {
+                            text: o;
+                            on: S.d.launch == i;
+                            clicked => {
+                                S.d.launch = i;
+                                S.changed();
+                            }
+                        }
+                    }
+                    SwitchRow {
+                        title: "Running dot";
+                        sub: "A small dot under open apps";
+                        on: S.d.running-dot;
+                        toggled => {
+                            S.d.running-dot = !self.on;
+                            S.changed();
+                        }
+                    }
+                }
+
+                // ===== Widgets =====
+                // These two act right away on your desktop (no Apply), and
+                // stay the same whichever template you use.
+                if S.section == 6: Section {
+                    title: "Right now";
+                    SwitchRow {
+                        title: "Lock widgets";
+                        sub: S.widgets-locked ? "They stay put, and clicks go through to your desktop icons." : "Drag any widget to move it. Lock them when they're where you want.";
+                        on: S.widgets-locked;
+                        toggled => {
+                            S.widgets-locked = !self.on;
+                            S.widgets-prefs-changed();
+                        }
+                    }
+                    SwitchRow {
+                        title: "Hide all widgets";
+                        sub: "A clean desktop. Your widgets and their spots are kept.";
+                        on: S.widgets-hidden;
+                        toggled => {
+                            S.widgets-hidden = !self.on;
+                            S.widgets-prefs-changed();
+                        }
+                    }
+                }
+                if S.section == 6: Section {
+                    title: "Desktop icons";
+                    IconsRow { }
+                }
+                if S.section == 6: Section {
+                    title: "On the desktop";
+                    if S.widgets-hidden: Text {
+                        text: "All widgets are hidden right now. Turn off Hide all widgets to see them.";
+                        color: T.hint;
+                        font-size: 12px;
+                        wrap: word-wrap;
+                    }
+                    for w in [
+                        { id: "clock", l: "Big clock", s: "Time and date", i: Ico.clock },
+                        { id: "sys", l: "CPU & RAM", s: "Two rings", i: Ico.cpu },
+                        { id: "batt", l: "Battery", s: "Shows uptime on PCs without one", i: Ico.battery },
+                        { id: "cal", l: "Calendar", s: "Wide card", i: Ico.calendar },
+                        { id: "net", l: "Network", s: "Download and upload", i: Ico.net },
+                        { id: "storage", l: "Storage", s: "Free space on C:", i: Ico.disk },
+                    ]: wrow := Rectangle {
+                        height: 56px;
+                        border-radius: 14px;
+                        background: T.wash(0.05);
+                        property <bool> on: w.id == "clock" ? S.d.w-clock : (w.id == "sys" ? S.d.w-sys : (w.id == "batt" ? S.d.w-batt : (w.id == "cal" ? S.d.w-cal : (w.id == "net" ? S.d.w-net : S.d.w-storage))));
+                        HorizontalLayout {
+                            padding-left: 12px;
+                            padding-right: 12px;
+                            spacing: 12px;
+                            Rectangle {
+                                width: 32px;
+                                height: 32px;
+                                y: 12px;
+                                border-radius: 9px;
+                                background: T.wash(0.08);
+                                Icon {
+                                    d: w.i;
+                                    size: 16px;
+                                    x: 8px;
+                                    y: 8px;
+                                }
+                            }
+                            VerticalLayout {
+                                alignment: center;
+                                spacing: 2px;
+                                horizontal-stretch: 1;
+                                Text {
+                                    text: w.l;
+                                    color: T.ink;
+                                    font-size: 13.5px;
+                                    font-weight: 500;
+                                }
+                                Text {
+                                    text: w.s;
+                                    color: T.ink-2;
+                                    font-size: 12px;
+                                    overflow: elide;
+                                }
+                            }
+                            Switch {
+                                y: 15px;
+                                on: wrow.on;
+                                label: "Show " + w.l;
+                                toggled => {
+                                    S.widget-toggle(w.id, !self.on);
+                                }
+                            }
+                        }
+                    }
+                }
+                if S.section == 6 && S.my-widgets.length > 0: Section {
+                    title: "Made by you";
+                    for w in S.my-widgets: Rectangle {
+                        height: 56px;
+                        border-radius: 14px;
+                        background: T.wash(0.05);
+                        HorizontalLayout {
+                            padding-left: 12px;
+                            padding-right: 12px;
+                            spacing: 10px;
+                            VerticalLayout {
+                                alignment: center;
+                                spacing: 2px;
+                                horizontal-stretch: 1;
+                                Text {
+                                    text: w.name;
+                                    color: T.ink;
+                                    font-size: 13.5px;
+                                    font-weight: 500;
+                                    overflow: elide;
+                                }
+                                Text {
+                                    text: w.pieces;
+                                    color: T.ink-2;
+                                    font-size: 12px;
+                                    overflow: elide;
+                                }
+                            }
+                            Rectangle {
+                                width: 28px;
+                                height: 28px;
+                                y: 14px;
+                                border-radius: 14px;
+                                background: wd.has-hover ? T.wash(0.12) : transparent;
+                                accessible-role: button;
+                                accessible-label: "Delete " + w.name;
+                                Icon {
+                                    d: Ico.trash;
+                                    size: 15px;
+                                    x: 6.5px;
+                                    y: 6.5px;
+                                    color: T.ink-3;
+                                }
+                                wd := TouchArea {
+                                    mouse-cursor: pointer;
+                                    clicked => { S.widget-delete(w.id); }
+                                }
+                            }
+                            Switch {
+                                y: 15px;
+                                on: w.on;
+                                label: "Show " + w.name;
+                                toggled => { S.widget-toggle(w.id, !self.on); }
+                            }
+                        }
+                    }
+                }
+                if S.section == 6: Primary {
+                    text: "Build a new widget";
+                    h: 46px;
+                    clicked => { S.page = 2; }
+                }
+                if S.section == 6: Text {
+                    text: "Mix pieces into one card, like CPU with battery.";
+                    color: T.ink-2;
+                    font-size: 12px;
+                    wrap: word-wrap;
+                }
+
+                // ===== Glow =====
+                if S.section == 7: Section {
+                    title: "Glow behind";
+                    HorizontalLayout {
+                        spacing: 8px;
+                        Check {
+                            text: "Island";
+                            horizontal-stretch: 1;
+                            on: S.d.g-island;
+                            toggled => {
+                                S.d.g-island = !self.on;
+                                S.changed();
+                            }
+                        }
+                        Check {
+                            text: "Dock";
+                            horizontal-stretch: 1;
+                            on: S.d.g-dock;
+                            toggled => {
+                                S.d.g-dock = !self.on;
+                                S.changed();
+                            }
+                        }
+                    }
+                    HorizontalLayout {
+                        spacing: 8px;
+                        Check {
+                            text: "Widgets";
+                            horizontal-stretch: 1;
+                            on: S.d.g-widgets;
+                            toggled => {
+                                S.d.g-widgets = !self.on;
+                                S.changed();
+                            }
+                        }
+                        Check {
+                            text: "Control Center";
+                            horizontal-stretch: 1;
+                            on: S.d.g-cc;
+                            toggled => {
+                                S.d.g-cc = !self.on;
+                                S.changed();
+                            }
+                        }
+                    }
+                    Text {
+                        text: "Glow around the screen edges and behind opening windows comes in a later update.";
+                        color: T.ink-3;
+                        font-size: 12px;
+                        wrap: word-wrap;
+                    }
+                }
+                if S.section == 7: Section {
+                    title: "When";
+                    ChipRow {
+                        Chip {
+                            text: "When something happens";
+                            on: S.d.g-when == 0;
+                            clicked => {
+                                S.d.g-when = 0;
+                                S.changed();
+                            }
+                        }
+                        Chip {
+                            text: "Always on";
+                            on: S.d.g-when == 1;
+                            clicked => {
+                                S.d.g-when = 1;
+                                S.changed();
+                            }
+                        }
+                    }
+                    Heading {
+                        text: "Color";
+                    }
+                    ChipRow {
+                        for o[i] in ["Rainbow", "Main color", "White"]: Chip {
+                            text: o;
+                            on: S.d.g-color == i;
+                            clicked => {
+                                S.d.g-color = i;
+                                S.changed();
+                            }
+                        }
+                    }
+                    HorizontalLayout {
+                        Heading {
+                            text: "Strength";
+                            horizontal-stretch: 1;
+                        }
+                        Text {
+                            text: round(S.d.g-power) + "%";
+                            vertical-alignment: bottom;
+                            color: T.ink-2;
+                            font-size: 13px;
+                        }
+                    }
+                    Slider {
+                        value: S.d.g-power;
+                        min: 10;
+                        max: 100;
+                        label: "Glow strength";
+                        changed(v) => {
+                            S.d.g-power = v;
+                            S.changed();
+                        }
+                    }
+                }
+            }
+        }
+    }
+}

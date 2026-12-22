@@ -1,0 +1,52 @@
+# Builds Cooler Windows on a real Windows machine for every push. Pushing a
+# version tag (v1.0.0) also makes a release with the installer attached.
+name: Build
+
+on:
+  push:
+    branches: [main]
+    tags: ["v*"]
+  workflow_dispatch:
+
+permissions:
+  contents: write
+
+jobs:
+  build:
+    runs-on: windows-2025
+    steps:
+      - uses: actions/checkout@v4
+      - name: Rust
+        run: rustup toolchain install stable --profile minimal && rustup default stable
+      - uses: actions/cache@v4
+        with:
+          path: |
+            ~/.cargo/registry
+            ~/.cargo/git
+            target
+          key: windows-${{ hashFiles('Cargo.lock') }}
+          restore-keys: windows-
+      - name: Test
+        run: cargo test --release -p cw-core -p cooler-windows
+      - name: Build
+        run: cargo build --release
+      - name: Installer
+        shell: pwsh
+        run: |
+          $v = (Select-String -Path Cargo.toml -Pattern '^version = "(.+)"').Matches[0].Groups[1].Value
+          $nsis = "${env:ProgramFiles(x86)}\NSIS\makensis.exe"
+          if (-not (Test-Path $nsis)) { choco install nsis -y --no-progress }
+          New-Item -ItemType Directory -Force dist | Out-Null
+          & $nsis "-DVERSION=$v" "-DBIN=..\target\release" "-DOUT=..\dist\CoolerWindows-Setup-$v.exe" installer\cooler-windows.nsi
+          if ($LASTEXITCODE) { exit 1 }
+          Compress-Archive -Force -DestinationPath "dist\CoolerWindows-$v-portable.zip" -Path target\release\cooler-windows.exe, target\release\cooler-shell.exe, target\release\cooler-engine.exe, target\release\cooler_tap.dll, THIRD-PARTY.md
+      - uses: actions/upload-artifact@v4
+        with:
+          name: CoolerWindows
+          path: dist/*
+      - name: Release
+        if: startsWith(github.ref, 'refs/tags/v')
+        shell: pwsh
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: gh release create "${{ github.ref_name }}" (Get-ChildItem dist).FullName --title "Cooler Windows ${{ github.ref_name }}" --generate-notes

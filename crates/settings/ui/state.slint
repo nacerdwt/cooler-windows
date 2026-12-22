@@ -1,0 +1,301 @@
+// Everything the screens show and change. Rust fills it and listens to the
+// callbacks; the screens bind to it directly.
+
+import { Tpl } from "minidesk.slint";
+import { Card } from "cards.slint";
+
+// The template you are editing.
+export struct Draft {
+    name: string,
+    theme: string,
+    accent: color,
+    accent-auto: bool,
+    island-own: bool,
+    island-c: color,
+    dock-own: bool,
+    dock-c: color,
+    widgets-own: bool,
+    widgets-c: color,
+    cc-own: bool,
+    cc-c: color,
+    clock-font: string,
+    text-font: string,
+    // "dunes", "aurora", "bow", "black", "current", or a file path.
+    wall: string,
+    dim: float,
+    // 0 fill, 1 fit, 2 center.
+    fit: int,
+    vid-pause: bool,
+    vid-batt: bool,
+    hide-taskbar: bool,
+    island: bool,
+    // When an app window is open: 0 stay under windows, 1 hide and show on
+    // hover, 2 stay on top.
+    island-when: int,
+    dock-when: int,
+    eyes: bool,
+    eye-style: string,
+    isize: string,
+    follow: bool,
+    // 0 = 1 min, 1 = 5, 2 = 10, 3 = never.
+    sleep: int,
+    // 0 = what's playing, 1 = nothing.
+    hover: int,
+    click-opens: bool,
+    tab-notifications: bool,
+    tab-clipboard: bool,
+    tab-sound: bool,
+    tab-widgets: bool,
+    tab-tray: bool,
+    mood-startled: bool,
+    mood-blink: bool,
+    mood-sleepy: bool,
+    corner: bool,
+    corner-pos: string,
+    // 0 pops out on hover, 1 small dot always visible.
+    square: int,
+    h-time: bool,
+    // Apps from the taskbar corner (hidden icons) in the Control Center.
+    cc-tray: bool,
+    h-date: bool,
+    h-wifi: bool,
+    h-battery: bool,
+    h-settings: bool,
+    t-wifi: bool,
+    t-bluetooth: bool,
+    t-focus: bool,
+    t-cast: bool,
+    t-screenshot: bool,
+    t-night: bool,
+    t-airplane: bool,
+    t-saver: bool,
+    t-hotspot: bool,
+    dock: bool,
+    dsize: float,
+    magnify: float,
+    // 0 hop, 1 squash, 2 zoom, 3 none.
+    launch: int,
+    running-dot: bool,
+    w-clock: bool,
+    w-sys: bool,
+    w-batt: bool,
+    w-cal: bool,
+    w-net: bool,
+    w-storage: bool,
+    g-island: bool,
+    g-dock: bool,
+    g-widgets: bool,
+    g-cc: bool,
+    // 0 when something happens, 1 always.
+    g-when: int,
+    // 0 rainbow, 1 main color, 2 white.
+    g-color: int,
+    g-power: float,
+}
+
+// The look of everything, or of one part, as the Design section shows it.
+export struct SkinEdit {
+    own: bool,
+    // 0 frosted, 1 clear, 2 solid.
+    material: int,
+    blur: bool,
+    color: color,
+    text-auto: bool,
+    text: color,
+    // How see-through, in percent.
+    clear: float,
+    // 0 none, 1 line, 2 shine.
+    edge: int,
+    round: float,
+    readable: bool,
+}
+
+export struct Deco {
+    bow-island: bool,
+    bow-dock: bool,
+    bow-battery: bool,
+    face: bool,
+    tiles: bool,
+    simple: bool,
+    gap: float,
+    bow-own: bool,
+    bow-c: color,
+    clock-auto: bool,
+    clock-c: color,
+}
+
+export struct TplCard {
+    id: string,
+    name: string,
+    desc: string,
+    tpl: Tpl,
+    active: bool,
+    user: bool,
+}
+
+export struct RuleRow {
+    when: string,
+    use: string,
+    kind: string,
+    on: bool,
+}
+
+export struct Wall {
+    name: string,
+    meta: string,
+    path: string,
+    img: image,
+    // Place in the grid under "Images" and under "Videos".
+    slot: int,
+    video: bool,
+    used: bool,
+}
+
+export struct DockApp {
+    name: string,
+    icon: image,
+    color: color,
+}
+
+export struct MyWidget {
+    id: string,
+    name: string,
+    on: bool,
+    pieces: string,
+}
+
+export struct SysSet {
+    no-ads: bool,
+    launcher: bool,
+    morph-start: bool,
+    smooth: bool,
+    minimal-bars: bool,
+    border: bool,
+    // 0 square, 1 small rounding, 2 Windows (normal).
+    corners: int,
+    glass-explorer: bool,
+    compact: bool,
+    full-menu: bool,
+    anim-menus: bool,
+    // 0 hide, 1 auto-hide, 2 keep.
+    taskbar: int,
+    center-icons: bool,
+    // Desktop icons: 0 shown, 1 hidden, 2 only while you point at the desktop.
+    icons: int,
+    startup: bool,
+    fs-pause: bool,
+    guard: bool,
+}
+
+export global S {
+    // 0 templates, 1 editor, 2 widgets, 3 wallpapers, 4 system.
+    in-out property <int> page;
+    // Editor section 0..8 and island tab 0..3.
+    in-out property <int> section;
+    in-out property <int> island-tab;
+    in-out property <Draft> d;
+    in property <Tpl> preview;
+    in property <bool> dirty;
+    in property <bool> applied;
+    in property <string> active-name: "Dark glass";
+    in property <string> status;
+    in property <string> time: "08:41";
+    in property <string> date: "Wednesday, 16 December";
+    in property <bool> running: true;
+    in property <[TplCard]> builtins;
+    in property <[TplCard]> mine;
+    in property <[RuleRow]> rules;
+    in property <[Wall]> walls;
+    in property <[DockApp]> dock-apps;
+    in property <[MyWidget]> my-widgets;
+    in property <[string]> pc-fonts;
+    in property <[string]> template-names;
+    in-out property <SysSet> sys;
+    in property <bool> paused;
+    in property <string> version;
+
+    // Preview toggles in the editor.
+    in-out property <bool> show-window;
+    in-out property <bool> cc-open;
+
+    // Rule dialog.
+    in-out property <bool> rule-open;
+    in-out property <int> r-kind;
+    in-out property <string> r-from: "21:00";
+    in-out property <string> r-to: "07:00";
+    in-out property <[bool]> r-days: [true, true, true, true, true, true, true];
+    in-out property <string> r-app;
+    in property <[string]> r-apps;
+    in-out property <int> r-use;
+    in-out property <bool> r-hide;
+
+    // Widget builder.
+    in-out property <int> wb-size: 1;
+    in-out property <[bool]> wb-pieces: [true, false, true, false, false, false, false, false, false];
+    in-out property <int> wb-show;
+    in-out property <int> wb-bg;
+    in-out property <bool> wb-labels: true;
+    // Your own name; empty uses wb-auto, made from the pieces.
+    in-out property <string> wb-name;
+    in property <string> wb-auto;
+    in property <Card> wb-card;
+    in property <bool> wb-added;
+
+    // Wallpapers.
+    in-out property <int> wall-filter;
+    in-out property <int> wall-sel;
+
+    // Welcome.
+    in-out property <bool> show-welcome;
+    in-out property <int> welcome-step;
+    in-out property <int> welcome-pick;
+    in property <[TplCard]> welcome-looks;
+
+    // Template menu (index into builtins, or 100 + index into mine).
+    in-out property <int> menu-for: -1;
+
+    // Design section: 0 = everything, then island, dock, widgets, Control Center.
+    in-out property <int> scope;
+    in property <[SkinEdit]> skins;
+    in property <Deco> deco;
+    callback design-num(int, string, float);
+    callback design-color(int, string, color);
+    callback wear(int, string);
+    pure callback hex-of(color) -> string;
+    pure callback from-hex(string, color) -> color;
+
+    callback changed();
+    callback apply();
+    callback reset();
+    callback save-template();
+    callback use-template(string);
+    callback edit-template(string);
+    callback template-action(string, string);
+    callback import-template();
+    callback rule-toggle(int);
+    callback rule-new();
+    callback rule-save();
+    callback rule-delete(int);
+    callback pick-wall(int);
+    callback add-image();
+    callback add-video();
+    callback remove-wall(int);
+    callback use-wall();
+    callback wb-add();
+    callback wb-changed();
+    callback widget-toggle(string, bool);
+    callback widget-delete(string);
+    callback pin-app();
+    callback unpin-app(int);
+    callback taskbar-pins();
+    callback sys-changed();
+    callback pause-toggle();
+    callback restore-windows();
+    callback welcome-finish(bool);
+    callback open-desktop-log();
+
+    // Widgets on your desktop right now: locked in place, hidden.
+    in-out property <bool> widgets-locked;
+    in-out property <bool> widgets-hidden;
+    callback widgets-prefs-changed();
+}

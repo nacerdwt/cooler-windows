@@ -1,0 +1,1096 @@
+// Wallpapers, System, the rule dialog and the first-launch welcome.
+
+import { T, Glass, Icon, FillIcon, Primary, Ghost, Chip, Switch, SwitchRow, Slider, Heading, Seg, Ico } from "kit.slint";
+import { MiniDesk } from "minidesk.slint";
+import { IconsRow } from "icons.slint";
+import { S } from "state.slint";
+
+// ======================= Wallpapers =======================
+
+export component WallpapersPage inherits Rectangle {
+    property <length> side: 340px;
+    property <length> grid-w: root.width - root.side - 24px;
+    property <length> tile-w: (root.grid-w - 2 * 18px) / 3;
+    property <int> sel: S.wall-sel;
+    property <bool> has-sel: sel >= 0 && sel < S.walls.length;
+
+    Text {
+        x: 0;
+        y: 26px;
+        text: "Wallpapers";
+        color: T.ink;
+        font-size: 34px;
+        font-weight: 700;
+        letter-spacing: -0.7px;
+    }
+    Text {
+        x: 0;
+        y: 72px;
+        // Stops short of the buttons, and wraps on small windows.
+        width: root.grid-w - adds.width - 20px;
+        text: "Pick a picture or video for your desktop.";
+        color: T.ink-2;
+        font-size: 14.5px;
+        wrap: word-wrap;
+    }
+    adds := HorizontalLayout {
+        x: root.grid-w - self.width;
+        y: 36px;
+        width: self.preferred-width;
+        height: 40px;
+        spacing: 8px;
+        Ghost {
+            text: "Add image…";
+            clicked => { S.add-image(); }
+        }
+        Ghost {
+            text: "Add video…";
+            clicked => { S.add-video(); }
+        }
+    }
+    Seg {
+        x: 0;
+        y: 112px;
+        width: 300px;
+        items: ["All", "Images", "Videos"];
+        current: S.wall-filter;
+        picked(i) => { S.wall-filter = i; }
+    }
+    Flickable {
+        x: 0;
+        y: 168px;
+        width: root.grid-w;
+        height: root.height - 168px;
+        content-height: ceil(S.walls.length / 3) * (root.tile-w * 0.56 + 48px);
+        for w[i] in S.walls: Rectangle {
+            property <bool> shown: S.wall-filter == 0 || (S.wall-filter == 1 && !w.video) || (S.wall-filter == 2 && w.video);
+            // Position among the shown ones.
+            visible: shown;
+            property <int> at: S.wall-filter == 0 ? i : w.slot;
+            x: mod(self.at, 3) * (root.tile-w + 18px);
+            y: floor(self.at / 3) * (root.tile-w * 0.56 + 48px);
+            width: root.tile-w;
+            height: root.tile-w * 0.56 + 30px;
+            Rectangle {
+                y: 0;
+                height: root.tile-w * 0.56;
+                border-radius: 16px;
+                clip: true;
+                background: #000;
+                Image {
+                    width: parent.width;
+                    height: parent.height;
+                    source: w.img;
+                    image-fit: cover;
+                }
+                if w.video: Rectangle {
+                    x: 10px;
+                    y: parent.height - 34px;
+                    width: 66px;
+                    height: 24px;
+                    border-radius: 12px;
+                    background: #00000080;
+                    Text {
+                        text: "▶ Video";
+                        color: #fff;
+                        font-size: 11.5px;
+                        font-weight: 600;
+                        horizontal-alignment: center;
+                        vertical-alignment: center;
+                    }
+                }
+                if w.used: Rectangle {
+                    x: parent.width - self.width - 10px;
+                    y: 10px;
+                    width: 60px;
+                    height: 24px;
+                    border-radius: 12px;
+                    background: #00000080;
+                    Text {
+                        text: "In use";
+                        color: #fff;
+                        font-size: 11.5px;
+                        font-weight: 600;
+                        horizontal-alignment: center;
+                        vertical-alignment: center;
+                    }
+                }
+                Rectangle {
+                    border-radius: 16px;
+                    border-width: root.sel == i ? 2.5px : 1px;
+                    border-color: root.sel == i ? T.accent : T.wash(0.14);
+                }
+                TouchArea {
+                    mouse-cursor: pointer;
+                    clicked => { S.wall-sel = i; }
+                }
+            }
+            Text {
+                y: root.tile-w * 0.56 + 10px;
+                text: w.name;
+                color: T.ink;
+                font-size: 13px;
+                overflow: elide;
+                width: parent.width;
+            }
+        }
+    }
+
+    // ---------- the chosen wallpaper ----------
+    Glass {
+        x: root.width - root.side;
+        width: root.side;
+        height: root.height;
+        if root.has-sel: VerticalLayout {
+            padding: 18px;
+            spacing: 18px;
+            alignment: start;
+            Rectangle {
+                height: 190px;
+                border-radius: 16px;
+                clip: true;
+                background: #000;
+                Image {
+                    width: parent.width;
+                    height: parent.height;
+                    source: S.walls[root.sel].img;
+                    image-fit: cover;
+                }
+                Rectangle {
+                    background: #000;
+                    opacity: S.d.dim / 100;
+                }
+            }
+            VerticalLayout {
+                spacing: 3px;
+                Text {
+                    text: S.walls[root.sel].name;
+                    color: T.ink;
+                    font-size: 16px;
+                    font-weight: 600;
+                    overflow: elide;
+                }
+                Text {
+                    text: S.walls[root.sel].meta;
+                    color: T.ink-2;
+                    font-size: 12.5px;
+                    overflow: elide;
+                }
+            }
+            Heading {
+                text: "Fit";
+            }
+            Seg {
+                items: ["Fill", "Fit", "Center"];
+                current: S.d.fit;
+                picked(i) => {
+                    S.d.fit = i;
+                    S.changed();
+                }
+            }
+            HorizontalLayout {
+                Heading {
+                    text: "Darken";
+                    horizontal-stretch: 1;
+                }
+                Text {
+                    text: round(S.d.dim) + "%";
+                    vertical-alignment: bottom;
+                    color: T.ink-2;
+                    font-size: 12.5px;
+                }
+            }
+            Slider {
+                value: S.d.dim;
+                min: 0;
+                max: 60;
+                label: "Darken";
+                changed(v) => {
+                    S.d.dim = v;
+                    S.changed();
+                }
+            }
+            if S.walls[root.sel].video: SwitchRow {
+                title: "Pause behind full-screen apps";
+                sub: "Saves power while you game or watch";
+                on: S.d.vid-pause;
+                toggled => {
+                    S.d.vid-pause = !self.on;
+                    S.changed();
+                }
+            }
+            Rectangle {
+                height: 8px;
+            }
+            Primary {
+                text: S.d.wall == S.walls[root.sel].path && S.applied ? "In use" : "Use this wallpaper";
+                done: S.d.wall == S.walls[root.sel].path && S.applied;
+                h: 46px;
+                clicked => { S.use-wall(); }
+            }
+            if S.walls[root.sel].path != "dunes" && S.walls[root.sel].path != "aurora" && S.walls[root.sel].path != "bow" && S.walls[root.sel].path != "black" && S.walls[root.sel].path != "current": Ghost {
+                text: "Remove from Cooler Windows";
+                tinted: false;
+                danger: true;
+                h: 38px;
+                clicked => { S.remove-wall(root.sel); }
+            }
+        }
+    }
+}
+
+// ======================= System =======================
+
+component Group inherits Glass {
+    in property <string> title;
+    in property <string> icon;
+    radius: 22px;
+    height: col.preferred-height;
+    col := VerticalLayout {
+        padding: 16px;
+        padding-left: 18px;
+        padding-right: 18px;
+        padding-bottom: 8px;
+        spacing: 0px;
+        HorizontalLayout {
+            spacing: 10px;
+            height: 28px;
+            Icon {
+                d: root.icon;
+                size: 18px;
+                y: 5px;
+                color: T.hint;
+            }
+            Text {
+                text: root.title;
+                color: T.ink;
+                font-size: 15px;
+                font-weight: 600;
+                vertical-alignment: center;
+            }
+        }
+        @children
+    }
+}
+
+component SegRow inherits Rectangle {
+    in property <string> title;
+    in property <string> sub;
+    in property <[string]> items;
+    in property <int> current;
+    callback picked(int);
+    min-height: 56px;
+    HorizontalLayout {
+        spacing: 12px;
+        VerticalLayout {
+            alignment: center;
+            spacing: 2px;
+            horizontal-stretch: 1;
+            Text {
+                text: root.title;
+                color: T.ink;
+                font-size: 13.5px;
+                font-weight: 500;
+            }
+            Text {
+                text: root.sub;
+                color: T.ink-2;
+                font-size: 12px;
+                wrap: word-wrap;
+            }
+        }
+        VerticalLayout {
+            alignment: center;
+            Seg {
+                width: root.items.length * 78px;
+                h: 28px;
+                items: root.items;
+                current: root.current;
+                picked(i) => { root.picked(i); }
+            }
+        }
+    }
+}
+
+export component SystemPage inherits Rectangle {
+    property <length> colw: (root.width - 20px) / 2;
+    Text {
+        x: 0;
+        y: 26px;
+        text: "System";
+        color: T.ink;
+        font-size: 34px;
+        font-weight: 700;
+        letter-spacing: -0.7px;
+    }
+    Text {
+        x: 0;
+        y: 72px;
+        text: "Changes to Windows itself. These stay the same whichever template you use.";
+        color: T.ink-2;
+        font-size: 14.5px;
+    }
+    Flickable {
+        y: 112px;
+        height: root.height - 112px - 56px;
+        content-height: max(left.preferred-height, right.preferred-height) + 10px;
+        left := VerticalLayout {
+            x: 0;
+            width: root.colw;
+            spacing: 18px;
+            alignment: start;
+            Group {
+                title: "Start menu";
+                icon: Ico.start;
+                SwitchRow {
+                    title: "Remove ads and Recommended";
+                    sub: "Only your pinned apps, nothing promoted";
+                    on: S.sys.no-ads;
+                    toggled => {
+                        S.sys.no-ads = !self.on;
+                        S.sys-changed();
+                    }
+                }
+                SwitchRow {
+                    title: "Search-first launcher";
+                    sub: "Start opens straight into search";
+                    on: S.sys.launcher;
+                    toggled => {
+                        S.sys.launcher = !self.on;
+                        S.sys-changed();
+                    }
+                }
+                SwitchRow {
+                    title: "Morph open";
+                    sub: "Start grows out of its button with a spring";
+                    on: S.sys.morph-start;
+                    toggled => {
+                        S.sys.morph-start = !self.on;
+                        S.sys-changed();
+                    }
+                }
+            }
+            Group {
+                title: "Windows and title bars";
+                icon: Ico.window;
+                SwitchRow {
+                    title: "Smooth open and close";
+                    sub: "Windows scale in and fade out softly";
+                    on: S.sys.smooth;
+                    toggled => {
+                        S.sys.smooth = !self.on;
+                        S.sys-changed();
+                    }
+                }
+                SwitchRow {
+                    title: "Minimal title bars";
+                    sub: "Thinner bars, no title text, small buttons";
+                    on: S.sys.minimal-bars;
+                    toggled => {
+                        S.sys.minimal-bars = !self.on;
+                        S.sys-changed();
+                    }
+                }
+                SwitchRow {
+                    title: "Colored outline";
+                    sub: "Thin outline in your Windows accent color";
+                    on: S.sys.border;
+                    toggled => {
+                        S.sys.border = !self.on;
+                        S.sys-changed();
+                    }
+                }
+                SegRow {
+                    title: "Corners";
+                    sub: "Window shape";
+                    items: ["Square", "Small", "Windows"];
+                    current: S.sys.corners;
+                    picked(i) => {
+                        S.sys.corners = i;
+                        S.sys-changed();
+                    }
+                }
+            }
+        }
+        right := VerticalLayout {
+            x: root.colw + 20px;
+            width: root.colw;
+            spacing: 18px;
+            alignment: start;
+            Group {
+                title: "File Explorer and menus";
+                icon: Ico.folder;
+                SwitchRow {
+                    title: "Glass Explorer";
+                    sub: "See-through, blurred Explorer windows";
+                    on: S.sys.glass-explorer;
+                    toggled => {
+                        S.sys.glass-explorer = !self.on;
+                        S.sys-changed();
+                    }
+                }
+                SwitchRow {
+                    title: "Compact layout";
+                    sub: "Tighter spacing so more files fit";
+                    on: S.sys.compact;
+                    toggled => {
+                        S.sys.compact = !self.on;
+                        S.sys-changed();
+                    }
+                }
+                SwitchRow {
+                    title: "Full right-click menu";
+                    sub: "No more \"Show more options\"";
+                    on: S.sys.full-menu;
+                    toggled => {
+                        S.sys.full-menu = !self.on;
+                        S.sys-changed();
+                    }
+                }
+                SwitchRow {
+                    title: "Animated menus";
+                    sub: "Menus fade in";
+                    on: S.sys.anim-menus;
+                    toggled => {
+                        S.sys.anim-menus = !self.on;
+                        S.sys-changed();
+                    }
+                }
+            }
+            Group {
+                title: "Desktop icons";
+                icon: Ico.eye;
+                IconsRow { }
+            }
+            Group {
+                title: "Old taskbar";
+                icon: Ico.taskbar;
+                SegRow {
+                    title: "While Cooler Windows runs";
+                    sub: "The dock and island replace it";
+                    items: ["Hide it", "Keep it"];
+                    current: S.sys.taskbar == 2 ? 1 : 0;
+                    picked(i) => {
+                        S.sys.taskbar = i == 0 ? 0 : 2;
+                        S.sys-changed();
+                    }
+                }
+                SwitchRow {
+                    title: "Center icons";
+                    sub: "When it is shown, icons sit in the middle";
+                    on: S.sys.center-icons;
+                    toggled => {
+                        S.sys.center-icons = !self.on;
+                        S.sys-changed();
+                    }
+                }
+            }
+            Group {
+                title: "Engine and safety";
+                icon: Ico.shield;
+                SwitchRow {
+                    title: "Start with Windows";
+                    sub: "Your look is back as soon as you sign in";
+                    on: S.sys.startup;
+                    toggled => {
+                        S.sys.startup = !self.on;
+                        S.sys-changed();
+                    }
+                }
+                SwitchRow {
+                    title: "Pause in full screen";
+                    sub: "Effects rest while a game or video fills the screen";
+                    on: S.sys.fs-pause;
+                    toggled => {
+                        S.sys.fs-pause = !self.on;
+                        S.sys-changed();
+                    }
+                }
+                SwitchRow {
+                    title: "Crash guard";
+                    sub: "If Explorer crashes twice, effects turn off by themselves";
+                    on: S.sys.guard;
+                    toggled => {
+                        S.sys.guard = !self.on;
+                        S.sys-changed();
+                    }
+                }
+            }
+        }
+    }
+    HorizontalLayout {
+        y: root.height - 44px;
+        height: 40px;
+        spacing: 10px;
+        alignment: start;
+        Ghost {
+            text: S.paused ? "Resume effects" : "Pause all effects";
+            clicked => { S.pause-toggle(); }
+        }
+        Ghost {
+            text: "Restore normal Windows";
+            tinted: false;
+            danger: true;
+            clicked => { S.restore-windows(); }
+        }
+        Text {
+            text: S.status != "" ? S.status : (S.paused ? "Windows looks normal until you resume. Your settings are kept." : "Restore puts Windows back as it was. Version " + S.version + ", made with Slint.");
+            color: T.ink-2;
+            font-size: 12.5px;
+            vertical-alignment: center;
+        }
+    }
+}
+
+// ======================= Rule dialog =======================
+
+export component RuleDialog inherits Rectangle {
+    background: T.light ? #00000047 : #0a061285;
+    TouchArea {
+        clicked => { S.rule-open = false; }
+    }
+    property <float> t: 0;
+    init => { t = 1; }
+    animate t { duration: 380ms; easing: T.spring; }
+    Rectangle {
+        x: (root.width - self.width) / 2;
+        y: (root.height - self.height) / 2 + (1 - root.t) * 10px;
+        width: 560px;
+        height: col.preferred-height;
+        opacity: root.t;
+        border-radius: 28px;
+        background: T.sheet;
+        border-width: 1px;
+        border-color: T.wash(0.16);
+        drop-shadow-blur: 60px;
+        drop-shadow-offset-y: 30px;
+        drop-shadow-color: #0602149a;
+        // Clicks inside stay inside.
+        TouchArea { }
+        col := VerticalLayout {
+            padding: 26px;
+            padding-bottom: 22px;
+            spacing: 20px;
+            Text {
+                text: "New rule";
+                color: T.ink;
+                font-size: 22px;
+                font-weight: 700;
+            }
+            Heading {
+                text: "When";
+            }
+            HorizontalLayout {
+                spacing: 8px;
+                for k[i] in [
+                    { l: "At set times", icon: Ico.moon },
+                    { l: "When an app opens", icon: Ico.app },
+                    { l: "While a game runs", icon: Ico.game },
+                    { l: "On battery saver", icon: Ico.battery },
+                ]: Rectangle {
+                    height: 86px;
+                    horizontal-stretch: 1;
+                    min-width: 10px;
+                    preferred-width: 10px;
+                    border-radius: 16px;
+                    background: S.r-kind == i ? T.accent.with-alpha(0.18) : (ka.has-hover ? T.wash(0.08) : T.wash(0.06));
+                    border-width: S.r-kind == i ? 1.5px : 0px;
+                    border-color: T.accent;
+                    accessible-role: button;
+                    accessible-label: k.l;
+                    VerticalLayout {
+                        alignment: center;
+                        spacing: 8px;
+                        padding: 6px;
+                        HorizontalLayout {
+                            alignment: center;
+                            Icon {
+                                d: k.icon;
+                                size: 20px;
+                            }
+                        }
+                        Text {
+                            text: k.l;
+                            color: T.ink;
+                            font-size: 12.5px;
+                            font-weight: 500;
+                            horizontal-alignment: center;
+                            wrap: word-wrap;
+                        }
+                    }
+                    ka := TouchArea {
+                        mouse-cursor: pointer;
+                        clicked => { S.r-kind = i; }
+                    }
+                }
+            }
+            if S.r-kind == 0: Rectangle {
+                height: times.preferred-height;
+                border-radius: 16px;
+                background: T.wash(0.05);
+                times := VerticalLayout {
+                    padding: 14px;
+                    spacing: 12px;
+                    HorizontalLayout {
+                        spacing: 10px;
+                        alignment: start;
+                        Text {
+                            text: "From";
+                            color: T.ink-2;
+                            font-size: 13px;
+                            vertical-alignment: center;
+                        }
+                        Rectangle {
+                            width: 80px;
+                            height: 36px;
+                            border-radius: 10px;
+                            background: T.wash(0.10);
+                            TextInput {
+                                x: 10px;
+                                width: parent.width - 20px;
+                                text <=> S.r-from;
+                                color: T.ink;
+                                font-size: 14px;
+                                vertical-alignment: center;
+                                single-line: true;
+                                input-type: text;
+                            }
+                        }
+                        Text {
+                            text: "to";
+                            color: T.ink-2;
+                            font-size: 13px;
+                            vertical-alignment: center;
+                        }
+                        Rectangle {
+                            width: 80px;
+                            height: 36px;
+                            border-radius: 10px;
+                            background: T.wash(0.10);
+                            TextInput {
+                                x: 10px;
+                                width: parent.width - 20px;
+                                text <=> S.r-to;
+                                color: T.ink;
+                                font-size: 14px;
+                                vertical-alignment: center;
+                                single-line: true;
+                            }
+                        }
+                        Text {
+                            text: "24-hour time, like 21:00";
+                            color: T.ink-3;
+                            font-size: 12px;
+                            vertical-alignment: center;
+                        }
+                    }
+                    HorizontalLayout {
+                        spacing: 6px;
+                        alignment: start;
+                        for dn[i] in ["Mo", "Tu", "We", "Th", "Fr", "Sa", "Su"]: Rectangle {
+                            width: 40px;
+                            height: 34px;
+                            border-radius: 10px;
+                            background: S.r-days[i] ? T.pick : T.wash(0.08);
+                            accessible-role: checkbox;
+                            accessible-label: dn;
+                            accessible-checked: S.r-days[i];
+                            Text {
+                                text: dn;
+                                color: S.r-days[i] ? T.pick-ink : T.ink;
+                                font-size: 12.5px;
+                                font-weight: 600;
+                                horizontal-alignment: center;
+                                vertical-alignment: center;
+                            }
+                            TouchArea {
+                                mouse-cursor: pointer;
+                                clicked => { S.r-days[i] = !S.r-days[i]; }
+                            }
+                        }
+                    }
+                }
+            }
+            if S.r-kind == 1: Rectangle {
+                height: appbox.preferred-height;
+                border-radius: 16px;
+                background: T.wash(0.05);
+                appbox := VerticalLayout {
+                    padding: 14px;
+                    spacing: 10px;
+                    Text {
+                        text: S.r-apps.length > 0 ? "Pick one of the apps you have open, or type its program name." : "Type the program name, like photoshop.exe.";
+                        color: T.ink-2;
+                        font-size: 12.5px;
+                        wrap: word-wrap;
+                    }
+                    HorizontalLayout {
+                        spacing: 8px;
+                        alignment: start;
+                        for a in S.r-apps: Chip {
+                            text: a;
+                            on: S.r-app == a;
+                            h: 32px;
+                            clicked => { S.r-app = a; }
+                        }
+                    }
+                    Rectangle {
+                        height: 36px;
+                        border-radius: 10px;
+                        background: T.wash(0.10);
+                        TextInput {
+                            x: 10px;
+                            width: parent.width - 20px;
+                            text <=> S.r-app;
+                            color: T.ink;
+                            font-size: 14px;
+                            vertical-alignment: center;
+                            single-line: true;
+                        }
+                    }
+                }
+            }
+            if S.r-kind >= 2: Text {
+                text: S.r-kind == 2 ? "Turns on when a game or video fills the screen, and switches back when it closes." : "Turns on when Windows battery saver turns on, and switches back when you plug in.";
+                color: T.ink-2;
+                font-size: 13px;
+                wrap: word-wrap;
+            }
+            Heading {
+                text: "Switch to";
+            }
+            HorizontalLayout {
+                spacing: 8px;
+                alignment: start;
+                for n[i] in S.template-names: Chip {
+                    text: n;
+                    on: S.r-use == i;
+                    clicked => { S.r-use = i; }
+                }
+            }
+            SwitchRow {
+                title: "Also hide widgets";
+                sub: "A clean desktop while the rule is on";
+                on: S.r-hide;
+                toggled => { S.r-hide = !S.r-hide; }
+            }
+            HorizontalLayout {
+                alignment: end;
+                spacing: 8px;
+                Ghost {
+                    text: "Cancel";
+                    tinted: false;
+                    clicked => { S.rule-open = false; }
+                }
+                Primary {
+                    text: "Save rule";
+                    clicked => { S.rule-save(); }
+                }
+            }
+        }
+    }
+}
+
+// ======================= Welcome =======================
+
+export component Welcome inherits Rectangle {
+    background: T.base;
+    if T.has-backdrop: Image {
+        width: parent.width;
+        height: parent.height;
+        source: T.backdrop;
+        image-fit: cover;
+        opacity: 0.9;
+    }
+    Rectangle {
+        background: T.veil;
+    }
+    property <length> box-w: min(root.width - 80px, 1180px);
+    property <length> box-h: min(root.height - 60px, 720px);
+    property <length> thumb: (root.box-w - 96px - 72px) / 4;
+    Glass {
+        x: (root.width - root.box-w) / 2;
+        y: (root.height - root.box-h) / 2;
+        width: root.box-w;
+        height: root.box-h;
+        radius: 32px;
+        background: T.panel;
+
+        // Step 1: pick a look.
+        if S.welcome-step == 0: Rectangle {
+            x: 48px;
+            y: 40px;
+            width: parent.width - 96px;
+            height: parent.height - 120px;
+            HorizontalLayout {
+                y: 10px;
+                height: 60px;
+                spacing: 18px;
+                alignment: start;
+                Rectangle {
+                    width: 56px;
+                    height: 56px;
+                    Path {
+                        width: 56px;
+                        height: 56px;
+                        viewbox-width: 24;
+                        viewbox-height: 24;
+                        commands: "M5.7 4h6.6a3.2 3.2 0 0 1 3.2 3.2v4.6a3.2 3.2 0 0 1-3.2 3.2H5.7a3.2 3.2 0 0 1-3.2-3.2V7.2A3.2 3.2 0 0 1 5.7 4z";
+                        stroke: T.ink;
+                        stroke-width: 1.5px;
+                        fill: transparent;
+                    }
+                    Path {
+                        width: 56px;
+                        height: 56px;
+                        viewbox-width: 24;
+                        viewbox-height: 24;
+                        commands: "M11.7 9h6.6a3.2 3.2 0 0 1 3.2 3.2v4.6a3.2 3.2 0 0 1-3.2 3.2h-6.6a3.2 3.2 0 0 1-3.2-3.2v-4.6A3.2 3.2 0 0 1 11.7 9z";
+                        fill: T.accent;
+                        stroke-width: 0px;
+                    }
+                }
+                VerticalLayout {
+                    spacing: 6px;
+                    Text {
+                        text: "Pick your first look";
+                        color: T.ink;
+                        font-size: 36px;
+                        font-weight: 700;
+                        letter-spacing: -0.7px;
+                    }
+                    Text {
+                        text: "This is how your whole desktop will look. You can change every part of it later.";
+                        color: T.ink-2;
+                        font-size: 15px;
+                    }
+                }
+            }
+            for c[i] in S.welcome-looks: Rectangle {
+                x: i * (root.thumb + 24px);
+                y: (parent.height - self.height) / 2 + 30px;
+                width: root.thumb;
+                height: root.thumb * 0.625 + 60px;
+                Rectangle {
+                    y: S.welcome-pick == i ? -6px : 0px;
+                    height: root.thumb * 0.625;
+                    border-radius: 18px;
+                    clip: true;
+                    animate y { duration: 400ms; easing: T.spring; }
+                    MiniDesk {
+                        t: c.tpl;
+                        k: root.thumb / 1440px;
+                    }
+                    Rectangle {
+                        border-radius: 18px;
+                        border-width: S.welcome-pick == i ? 3px : 1px;
+                        border-color: S.welcome-pick == i ? T.accent : T.wash(0.14);
+                    }
+                    TouchArea {
+                        mouse-cursor: pointer;
+                        clicked => { S.welcome-pick = i; }
+                    }
+                }
+                VerticalLayout {
+                    y: root.thumb * 0.625 + 12px;
+                    height: self.preferred-height;
+                    spacing: 3px;
+                    Text {
+                        text: c.name;
+                        color: T.ink;
+                        font-size: 16px;
+                        font-weight: 600;
+                    }
+                    Text {
+                        text: c.desc;
+                        color: T.ink-2;
+                        font-size: 13px;
+                        overflow: elide;
+                    }
+                }
+            }
+        }
+
+        // Step 2: you can always go back.
+        if S.welcome-step == 1: HorizontalLayout {
+            x: 48px;
+            y: 40px;
+            width: parent.width - 96px;
+            height: parent.height - 120px;
+            spacing: 56px;
+            VerticalLayout {
+                alignment: center;
+                spacing: 26px;
+                horizontal-stretch: 1;
+                VerticalLayout {
+                    spacing: 8px;
+                    Text {
+                        text: "You can always go back";
+                        color: T.ink;
+                        font-size: 36px;
+                        font-weight: 700;
+                        letter-spacing: -0.7px;
+                    }
+                    Text {
+                        text: "Cooler Windows remembers how Windows looks right now before it changes anything.";
+                        color: T.ink-2;
+                        font-size: 15px;
+                        wrap: word-wrap;
+                    }
+                }
+                for p in [
+                    { t: "One click to undo", s: "Restore normal Windows is always in System.", i: Ico.reset },
+                    { t: "Emergency exit", s: "Ctrl + Alt + Shift + X closes the desktop and brings your taskbar back.", i: Ico.close },
+                    { t: "Nothing is installed into Windows", s: "Cooler Windows draws its own dock, island and widgets on top. Close it and they are gone.", i: Ico.window },
+                ]: HorizontalLayout {
+                    spacing: 14px;
+                    Rectangle {
+                        width: 38px;
+                        height: 38px;
+                        border-radius: 12px;
+                        background: T.wash(0.08);
+                        Icon {
+                            d: p.i;
+                            size: 18px;
+                            x: 10px;
+                            y: 10px;
+                            color: T.hint;
+                        }
+                    }
+                    VerticalLayout {
+                        spacing: 3px;
+                        Text {
+                            text: p.t;
+                            color: T.ink;
+                            font-size: 14.5px;
+                            font-weight: 600;
+                        }
+                        Text {
+                            text: p.s;
+                            color: T.ink-2;
+                            font-size: 13px;
+                            wrap: word-wrap;
+                        }
+                    }
+                }
+            }
+            VerticalLayout {
+                alignment: center;
+                width: 400px;
+                Rectangle {
+                    border-radius: 24px;
+                    background: T.wash(0.06);
+                    height: sw.preferred-height;
+                    sw := VerticalLayout {
+                        padding: 10px;
+                        padding-left: 20px;
+                        padding-right: 20px;
+                        SwitchRow {
+                            title: "Start with Windows";
+                            sub: "Your look is back as soon as you sign in";
+                            on: S.sys.startup;
+                            toggled => { S.sys.startup = !self.on; }
+                        }
+                        SwitchRow {
+                            title: "Hide the old taskbar";
+                            sub: "The dock and island replace it";
+                            on: S.sys.taskbar == 0;
+                            toggled => { S.sys.taskbar = self.on ? 2 : 0; }
+                        }
+                        SwitchRow {
+                            title: "Crash guard";
+                            sub: "Recommended";
+                            on: S.sys.guard;
+                            toggled => { S.sys.guard = !self.on; }
+                        }
+                    }
+                }
+            }
+        }
+
+        // Step 3: ready.
+        if S.welcome-step == 2: VerticalLayout {
+            x: 48px;
+            y: 36px;
+            width: parent.width - 96px;
+            height: parent.height - 110px;
+            spacing: 20px;
+            alignment: start;
+            Text {
+                text: (S.welcome-pick < S.welcome-looks.length ? S.welcome-looks[S.welcome-pick].name : "Your look") + " is ready";
+                color: T.ink;
+                font-size: 36px;
+                font-weight: 700;
+                letter-spacing: -0.7px;
+                horizontal-alignment: center;
+            }
+            Text {
+                text: "Press Apply and your desktop changes in about a second.";
+                color: T.ink-2;
+                font-size: 15px;
+                horizontal-alignment: center;
+            }
+            ready := Rectangle {
+                property <float> k: min((parent.width - 40px) / 1440px, (parent.height - 130px) / 900px);
+                height: 900px * self.k;
+                Rectangle {
+                    x: (parent.width - self.width) / 2;
+                    width: 1440px * ready.k;
+                    border-radius: 20px;
+                    clip: true;
+                    drop-shadow-blur: 60px;
+                    drop-shadow-offset-y: 26px;
+                    drop-shadow-color: #06021480;
+                    if S.welcome-pick < S.welcome-looks.length: MiniDesk {
+                        t: S.welcome-looks[S.welcome-pick].tpl;
+                        k: ready.k;
+                    }
+                }
+            }
+        }
+
+        // Footer: progress and buttons.
+        HorizontalLayout {
+            x: 48px;
+            y: parent.height - 72px;
+            width: parent.width - 96px;
+            height: 44px;
+            spacing: 10px;
+            HorizontalLayout {
+                spacing: 8px;
+                alignment: start;
+                horizontal-stretch: 1;
+                for i in 3: Rectangle {
+                    y: 18px;
+                    width: S.welcome-step == i ? 28px : 8px;
+                    height: 8px;
+                    border-radius: 4px;
+                    background: i <= S.welcome-step ? T.accent : T.wash(0.22);
+                    animate width { duration: 400ms; easing: T.spring; }
+                }
+            }
+            if S.welcome-step > 0: Ghost {
+                text: "Back";
+                tinted: false;
+                h: 44px;
+                clicked => { S.welcome-step -= 1; }
+            }
+            if S.welcome-step == 2: Ghost {
+                text: "Customize first";
+                h: 44px;
+                clicked => { S.welcome-finish(false); }
+            }
+            Primary {
+                text: S.welcome-step < 2 ? "Continue" : ("Apply " + (S.welcome-pick < S.welcome-looks.length ? S.welcome-looks[S.welcome-pick].name : ""));
+                h: 44px;
+                clicked => {
+                    if (S.welcome-step < 2) {
+                        S.welcome-step += 1;
+                    } else {
+                        S.welcome-finish(true);
+                    }
+                }
+            }
+        }
+    }
+}

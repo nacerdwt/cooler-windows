@@ -1,0 +1,16 @@
+[package]
+name = "cooler-tap"
+description = "Cooler Windows helper that Windows loads into Explorer to style the taskbar"
+version.workspace = true
+edition.workspace = true
+
+# A DLL, loaded into Explorer by Windows' XAML diagnostics.
+# Kept tiny: no config parsing, no UI, just the taskbar work.
+[lib]
+name = "cooler_tap"
+crate-type = ["cdylib"]
+
+[target.'cfg(windows)'.dependencies]
+windows-core = "0.62"
+windows-link = "0.2"
+windows-numerics = "0.3"

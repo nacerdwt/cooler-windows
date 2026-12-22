@@ -1,0 +1,574 @@
+// Building blocks for the Cooler Windows app.
+// The app follows the active template: its colors, panels and accent.
+
+import "fonts/Inter-Regular.ttf";
+import "fonts/Inter-Medium.ttf";
+import "fonts/Inter-SemiBold.ttf";
+import "fonts/Inter-Bold.ttf";
+import "fonts/Nunito-Light.ttf";
+import "fonts/Nunito-Regular.ttf";
+import "fonts/Nunito-Medium.ttf";
+import "fonts/Nunito-SemiBold.ttf";
+import "fonts/Nunito-Bold.ttf";
+
+export global T {
+    // Filled in from the design on your desktop (see model::paint).
+    in-out property <bool> light;
+    in-out property <color> accent: #ff9f6e;
+    // The blurred wallpaper behind the whole app.
+    in-out property <image> backdrop;
+    in-out property <bool> has-backdrop;
+    in-out property <color> base: #140d22;
+    in-out property <color> veil: #0e091880;
+    in-out property <color> panel: #1c122c6b;
+    // Dialogs and menus: nearly opaque.
+    in-out property <color> sheet: #221634f0;
+    in-out property <color> edge: #ffffff1f;
+    in-out property <bool> shadow: true;
+    in-out property <color> ink: #ffffff;
+    in-out property <color> ink-2: #ffffffa8;
+    in-out property <color> ink-3: #ffffff80;
+    // A picked option, and its text.
+    in-out property <color> pick: #ffffff;
+    in-out property <color> pick-ink: #1a0f0a;
+    // Small highlighted text and section icons.
+    in-out property <color> hint: #ffd3b8;
+    // Quiet fills and thin lines: white on dark looks, the main color on light ones.
+    in-out property <color> wash-c: #ffffff;
+    in-out property <float> wash-k: 1;
+    public pure function wash(a: float) -> color {
+        return wash-c.with-alpha(min(a * wash-k, 1));
+    }
+    out property <color> on-accent: (accent.red * 0.2126 + accent.green * 0.7152 + accent.blue * 0.0722) > 128 ? #1a0f0a : #ffffff;
+    out property <color> good: light ? #2f9e5b : #8be38f;
+    out property <color> warn: light ? #b3324f : #ffb3a8;
+    out property <easing> out: cubic-bezier(0.2, 0.8, 0.2, 1);
+    // The design's spring: quick start, a small overshoot.
+    out property <easing> spring: cubic-bezier(0.3, 1.35, 0.5, 1);
+}
+
+// A frosted panel.
+export component Glass inherits Rectangle {
+    in property <length> radius: 24px;
+    in property <bool> shadow: true;
+    border-radius: radius;
+    background: T.panel;
+    border-width: 1px;
+    border-color: T.edge;
+    drop-shadow-blur: shadow && T.shadow ? 34px : 0px;
+    drop-shadow-offset-y: 14px;
+    drop-shadow-color: T.light ? #00000014 : #08041259;
+}
+
+// A 24x24 line icon from SVG path data.
+export component Icon inherits Path {
+    in property <string> d;
+    in property <color> color: T.ink;
+    in property <length> size: 18px;
+    in property <length> weight: 1.9px;
+    width: size;
+    height: size;
+    viewbox-width: 24;
+    viewbox-height: 24;
+    commands: d;
+    stroke: color;
+    stroke-width: weight;
+    stroke-line-cap: round;
+    stroke-line-join: round;
+    fill: transparent;
+}
+
+export component FillIcon inherits Path {
+    in property <string> d;
+    in property <color> color: T.ink;
+    in property <length> size: 18px;
+    width: size;
+    height: size;
+    viewbox-width: 24;
+    viewbox-height: 24;
+    commands: d;
+    fill: color;
+    stroke-width: 0px;
+}
+
+// Filled, accent-colored button: the main action.
+export component Primary inherits Rectangle {
+    in property <string> text;
+    in property <bool> enabled: true;
+    in property <bool> done;
+    in property <length> h: 40px;
+    callback clicked();
+    height: h;
+    min-width: lbl.preferred-width + 36px;
+    preferred-width: lbl.preferred-width + 36px;
+    border-radius: h / 2;
+    background: !enabled ? T.wash(0.10) : (done ? T.good : (ta.pressed ? T.accent.darker(0.15) : (ta.has-hover ? T.accent.brighter(0.08) : T.accent)));
+    animate background { duration: 180ms; }
+    accessible-role: button;
+    accessible-label: text;
+    lbl := Text {
+        text: root.text;
+        color: !root.enabled ? T.ink-3 : (root.done ? #1a0f0a : T.on-accent);
+        font-size: 13.5px;
+        font-weight: 600;
+        vertical-alignment: center;
+        horizontal-alignment: center;
+    }
+    ta := TouchArea {
+        enabled: root.enabled;
+        mouse-cursor: root.enabled ? pointer : default;
+        clicked => { root.clicked(); }
+    }
+}
+
+// Quiet button: a soft tint, or just text.
+export component Ghost inherits Rectangle {
+    in property <string> text;
+    in property <bool> tinted: true;
+    in property <bool> danger;
+    in property <bool> enabled: true;
+    in property <length> h: 40px;
+    in property <string> icon;
+    callback clicked();
+    height: h;
+    min-width: row.preferred-width + 30px;
+    preferred-width: row.preferred-width + 30px;
+    border-radius: h / 2;
+    background: !enabled ? transparent : (ta.has-hover ? (tinted ? T.wash(0.18) : T.wash(0.08)) : (tinted ? T.wash(0.12) : transparent));
+    animate background { duration: 150ms; }
+    accessible-role: button;
+    accessible-label: text;
+    row := HorizontalLayout {
+        alignment: center;
+        spacing: 8px;
+        if root.icon != "": Icon {
+            d: root.icon;
+            size: 16px;
+            weight: 2px;
+            y: (parent.height - self.height) / 2;
+            color: root.danger ? T.warn : T.ink;
+        }
+        Text {
+            text: root.text;
+            color: !root.enabled ? T.ink-3 : (root.danger ? T.warn : T.ink);
+            font-size: 13px;
+            font-weight: 600;
+            vertical-alignment: center;
+        }
+    }
+    ta := TouchArea {
+        enabled: root.enabled;
+        mouse-cursor: root.enabled ? pointer : default;
+        clicked => { root.clicked(); }
+    }
+}
+
+// A pill choice: white when picked.
+export component Chip inherits Rectangle {
+    in property <string> text;
+    in property <bool> on;
+    in property <bool> enabled: true;
+    in property <length> h: 36px;
+    in property <string> family;
+    in property <length> font-size: 13px;
+    callback clicked();
+    height: h;
+    min-width: lbl.preferred-width + 28px;
+    horizontal-stretch: 0;
+    border-radius: h / 2;
+    background: on ? T.pick : (ta.has-hover && enabled ? T.wash(0.12) : T.wash(0.08));
+    opacity: enabled ? 1 : 0.5;
+    animate background { duration: 180ms; easing: T.out; }
+    accessible-role: button;
+    accessible-label: text;
+    accessible-checked: on;
+    lbl := Text {
+        text: root.text;
+        color: root.on ? T.pick-ink : T.ink;
+        font-size: root.font-size;
+        font-weight: 500;
+        font-family: root.family;
+        vertical-alignment: center;
+        horizontal-alignment: center;
+    }
+    ta := TouchArea {
+        enabled: root.enabled;
+        mouse-cursor: root.enabled ? pointer : default;
+        clicked => { root.clicked(); }
+    }
+}
+
+// On/off switch with a springy knob.
+export component Switch inherits Rectangle {
+    in-out property <bool> on;
+    in property <string> label;
+    callback toggled();
+    width: 44px;
+    height: 26px;
+    border-radius: 13px;
+    background: on ? T.accent : T.wash(0.18);
+    animate background { duration: 200ms; }
+    accessible-role: switch;
+    accessible-label: label;
+    accessible-checked: on;
+    knob := Rectangle {
+        x: root.on ? 21px : 3px;
+        y: 3px;
+        width: 20px;
+        height: 20px;
+        border-radius: 10px;
+        background: #ffffff;
+        drop-shadow-blur: 4px;
+        drop-shadow-color: #0000004d;
+        animate x { duration: 320ms; easing: T.spring; }
+    }
+    TouchArea {
+        mouse-cursor: pointer;
+        clicked => {
+            root.toggled();
+        }
+    }
+}
+
+// A label, a helper line, and a switch.
+export component SwitchRow inherits Rectangle {
+    in property <string> title;
+    in property <string> sub;
+    in property <bool> on;
+    // Asks for a change; whoever owns the setting flips it, so the control
+    // always shows the real value (also after Reset or another template).
+    callback toggled();
+    min-height: 54px;
+    HorizontalLayout {
+        spacing: 12px;
+        padding-top: 6px;
+        padding-bottom: 6px;
+        VerticalLayout {
+            alignment: center;
+            spacing: 2px;
+            Text {
+                text: root.title;
+                color: T.ink;
+                font-size: 13.5px;
+                font-weight: 500;
+                wrap: word-wrap;
+            }
+            if root.sub != "": Text {
+                text: root.sub;
+                color: T.ink-2;
+                font-size: 12px;
+                wrap: word-wrap;
+            }
+        }
+        VerticalLayout {
+            alignment: center;
+            Switch {
+                on: root.on;
+                label: root.title;
+                toggled => { root.toggled(); }
+            }
+        }
+    }
+}
+
+// A slider you can click or drag.
+export component Slider inherits Rectangle {
+    in property <float> value;
+    in property <float> min: 0;
+    in property <float> max: 100;
+    in property <string> label;
+    callback changed(float);
+    height: 24px;
+    accessible-role: slider;
+    accessible-label: label;
+    accessible-value: round(value);
+    property <float> frac: max > min ? (value - min) / (max - min) : 0;
+    property <length> at: 9px + (root.width - 18px) * clamp(root.frac, 0, 1);
+    track := Rectangle {
+        x: 0;
+        y: (root.height - 6px) / 2;
+        width: root.width;
+        height: 6px;
+        border-radius: 3px;
+        background: T.wash(0.16);
+    }
+    Rectangle {
+        x: 0;
+        y: track.y;
+        height: 6px;
+        width: root.at;
+        border-radius: 3px;
+        background: T.accent;
+    }
+    // The knob stays inside the track at both ends.
+    Rectangle {
+        property <length> d: ta.pressed ? 20px : 18px;
+        x: root.at - self.d / 2;
+        y: (root.height - self.d) / 2;
+        width: self.d;
+        height: self.d;
+        border-radius: self.d / 2;
+        background: #ffffff;
+        drop-shadow-blur: 6px;
+        drop-shadow-color: #00000059;
+        animate d { duration: 140ms; easing: T.out; }
+    }
+    ta := TouchArea {
+        mouse-cursor: pointer;
+        function set(x: length) {
+            root.changed(round(root.min + clamp((x - 9px) / (root.width - 18px), 0, 1) * (root.max - root.min)));
+        }
+        pointer-event(e) => {
+            if (e.kind == PointerEventKind.down) {
+                self.set(self.mouse-x);
+            }
+        }
+        moved => {
+            if (self.pressed) {
+                self.set(self.mouse-x);
+            }
+        }
+    }
+}
+
+// A group heading inside a settings panel.
+export component Heading inherits Text {
+    // Sits closer to what it names than to what comes before.
+    min-height: 26px;
+    vertical-alignment: bottom;
+    color: T.ink;
+    font-size: 14px;
+    font-weight: 600;
+}
+
+// A checkbox tile (used for glow targets, header items, tiles).
+export component Check inherits Rectangle {
+    in property <string> text;
+    in property <bool> on;
+    // Asks for a change; whoever owns the setting flips it, so the control
+    // always shows the real value (also after Reset or another template).
+    callback toggled();
+    height: 44px;
+    min-width: 60px;
+    preferred-width: 120px;
+    border-radius: 12px;
+    background: on ? T.accent.with-alpha(0.16) : (ta.has-hover ? T.wash(0.08) : T.wash(0.05));
+    animate background { duration: 180ms; }
+    accessible-role: checkbox;
+    accessible-label: text;
+    accessible-checked: on;
+    HorizontalLayout {
+        padding-left: 12px;
+        padding-right: 10px;
+        spacing: 10px;
+        alignment: start;
+        Rectangle {
+            y: (parent.height - 18px) / 2;
+            width: 18px;
+            height: 18px;
+            border-radius: 6px;
+            background: root.on ? T.accent : T.wash(0.16);
+            Icon {
+                d: "M5 12l5 5 9-10";
+                size: 12px;
+                weight: 3.2px;
+                color: T.on-accent;
+                x: 3px;
+                y: 3px;
+                opacity: root.on ? 1 : 0;
+            }
+        }
+        Text {
+            text: root.text;
+            color: T.ink;
+            font-size: 13px;
+            vertical-alignment: center;
+            overflow: elide;
+        }
+    }
+    ta := TouchArea {
+        mouse-cursor: pointer;
+        clicked => {
+            root.toggled();
+        }
+    }
+}
+
+// A round color swatch.
+export component Swatch inherits Rectangle {
+    in property <color> tint;
+    in property <bool> on;
+    in property <string> name;
+    callback clicked();
+    width: 34px;
+    height: 34px;
+    border-radius: 17px;
+    accessible-role: button;
+    accessible-label: name;
+    accessible-checked: on;
+    Rectangle {
+        border-radius: 17px;
+        border-width: root.on ? 2px : 0px;
+        border-color: T.ink;
+        animate border-width { duration: 160ms; }
+    }
+    Rectangle {
+        x: root.on ? 5px : 0px;
+        y: root.on ? 5px : 0px;
+        width: root.width - 2 * self.x;
+        height: root.height - 2 * self.y;
+        border-radius: self.width / 2;
+        background: root.tint;
+        border-width: 1px;
+        border-color: T.wash(0.20);
+        animate x, y { duration: 220ms; easing: T.spring; }
+    }
+    TouchArea {
+        mouse-cursor: pointer;
+        clicked => { root.clicked(); }
+    }
+}
+
+// Segmented control: a row of options with a sliding white pill. The text
+// shrinks a little if the row is too narrow, so it never spills over.
+export component Seg inherits Rectangle {
+    in property <[string]> items;
+    in property <int> current;
+    in property <length> h: 34px;
+    callback picked(int);
+    height: h + 6px;
+    border-radius: 12px;
+    background: T.wash(0.07);
+    property <length> cell: (root.width - 6px) / max(1, items.length);
+    Rectangle {
+        x: 3px + root.cell * root.current;
+        y: 3px;
+        width: root.cell;
+        height: root.h;
+        border-radius: 9px;
+        background: T.pick;
+        animate x { duration: 340ms; easing: T.spring; }
+    }
+    for item[i] in root.items: Rectangle {
+        x: 3px + root.cell * i;
+        y: 3px;
+        width: root.cell;
+        height: root.h;
+        accessible-role: button;
+        accessible-label: item;
+        accessible-checked: i == root.current;
+        Rectangle {
+            x: 1px;
+            y: 1px;
+            width: parent.width - 2px;
+            height: parent.height - 2px;
+            border-radius: 8px;
+            background: ta.has-hover && i != root.current ? T.wash(0.07) : transparent;
+            animate background { duration: 150ms; }
+        }
+        full := Text {
+            visible: false;
+            text: item;
+            font-size: 12.5px;
+            font-weight: 600;
+        }
+        Text {
+            text: item;
+            color: i == root.current ? T.pick-ink : (T.light ? T.ink-2 : #ffffffd9);
+            font-size: 12.5px * min(1, (root.cell - 14px) / max(1px, full.preferred-width));
+            font-weight: 600;
+            horizontal-alignment: center;
+            vertical-alignment: center;
+            animate color { duration: 200ms; }
+        }
+        ta := TouchArea {
+            mouse-cursor: pointer;
+            clicked => { root.picked(i); }
+        }
+    }
+}
+
+// The app's sidebar entry.
+export component NavItem inherits Rectangle {
+    in property <string> text;
+    in property <string> icon;
+    in property <bool> on;
+    callback clicked();
+    height: 40px;
+    border-radius: 12px;
+    background: on ? T.wash(0.14) : (ta.has-hover ? T.wash(0.07) : transparent);
+    animate background { duration: 200ms; easing: T.out; }
+    accessible-role: tab;
+    accessible-label: text;
+    accessible-checked: on;
+    HorizontalLayout {
+        padding-left: 12px;
+        spacing: 12px;
+        Icon {
+            d: root.icon;
+            size: 18px;
+            y: (parent.height - 18px) / 2;
+            color: root.on ? T.ink : T.ink-2;
+        }
+        Text {
+            text: root.text;
+            color: root.on ? T.ink : T.ink-2;
+            font-size: 14px;
+            font-weight: 500;
+            vertical-alignment: center;
+        }
+    }
+    ta := TouchArea {
+        mouse-cursor: pointer;
+        clicked => { root.clicked(); }
+    }
+}
+
+// Icons used across the app (24x24 path data, same as the design).
+export global Ico {
+    out property <string> design: "M4 8h9M19 8h1M4 16h1M11 16h9M16 5.4a2.600 2.600 0 1 0 0 5.200a2.600 2.600 0 0 0 0-5.200zM8 13.4a2.600 2.600 0 1 0 0 5.200a2.600 2.600 0 0 0 0-5.200z";
+    out property <string> eye: "M2.500 12S6 5.500 12 5.500 21.500 12 21.500 12 18 18.500 12 18.500 2.500 12 2.500 12zM12 9a3 3 0 1 0 0 6a3 3 0 0 0 0-6z";
+    out property <string> templates: "M4 4h7v7H4zM13 4h7v7h-7zM4 13h7v7H4zM13 13h7v7h-7z";
+    out property <string> editor: "M4 20h4L19 9l-4-4L4 16zM14 6l4 4";
+    out property <string> widgets: "M4 4h16v7H4zM4 14h7v6H4zM14 14h6v6h-6z";
+    out property <string> wallpapers: "M4 5h16v14H4zM4 16l5-5 4 4 3-3 4 4";
+    out property <string> system: "M12 8.5a3.5 3.5 0 1 0 0 7a3.5 3.5 0 0 0 0-7zM12 2.5v3M12 18.5v3M2.5 12h3M18.5 12h3";
+    out property <string> colors: "M12 3a9 9 0 1 0 0 18c1.2 0 1.6-1 1-1.8-.7-1-.2-2.2 1-2.2H17a4 4 0 0 0 4-4c0-5.5-4-10-9-10zM7.5 11.5h.01M10 7.5h.01M15 7.5h.01";
+    out property <string> fonts: "M4 20l6-16 6 16M6.5 14h7M17 20h4";
+    out property <string> island: "M7 8h10a4 4 0 0 1 0 8H7a4 4 0 0 1 0-8zM9.5 12h.01M14.5 12h.01";
+    out property <string> corner: "M14 4h6v6M20 4l-7 7M4 14v6h6";
+    out property <string> dock: "M3 17h18v3H3zM6 13h3v4H6zM10.5 11h3v6h-3zM15 13h3v4h-3z";
+    out property <string> widgets2: "M4 4h7v7H4zM13 4h7v4h-7zM13 10h7v10h-7zM4 13h7v7H4z";
+    out property <string> glow: "M12 3v3M12 18v3M3 12h3M18 12h3M5.6 5.6l2.1 2.1M16.3 16.3l2.1 2.1M5.6 18.4l2.1-2.1M16.3 7.7l2.1-2.1M12 9a3 3 0 1 0 0 6a3 3 0 0 0 0-6z";
+    out property <string> back: "M15 5l-7 7 7 7";
+    out property <string> plus: "M12 5v14M5 12h14";
+    out property <string> check: "M5 12l5 5 9-10";
+    out property <string> more: "M5 12h.01M12 12h.01M19 12h.01";
+    out property <string> import: "M12 15V3M7 10l5 5 5-5M4 15v4a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2v-4";
+    out property <string> export: "M12 3v12M7 8l5-5 5 5M4 15v4a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2v-4";
+    out property <string> duplicate: "M8 8h12v12H8zM4 16V4h12";
+    out property <string> reset: "M4 12a8 8 0 1 0 3-6.2M4 4v5h5";
+    out property <string> trash: "M4 7h16M10 11v6M14 11v6M6 7l1 13h10l1-13M9 7V4h6v3";
+    out property <string> moon: "M20 14.5A8 8 0 0 1 9.5 4a8 8 0 1 0 10.5 10.5z";
+    out property <string> app: "M4 4h16v16H4zM4 9h16";
+    out property <string> game: "M6 9h4M8 7v4M15 10h.01M18 8h.01M5 5h14a3 3 0 0 1 3 3v6a5 5 0 0 1-9 3h-2a5 5 0 0 1-9-3V8a3 3 0 0 1 3-3z";
+    out property <string> battery: "M3 8h15v8H3zM20 11v2M6 11h5";
+    out property <string> play: "M7 4.5v15l13-7.5z";
+    out property <string> image: "M4 5h16v14H4zM9 10a1.5 1.5 0 1 0 0-.01M4 16l5-5 4 4 3-3 4 4";
+    out property <string> start: "M4 4h7v7H4zM13 4h7v7h-7zM4 13h7v7H4zM13 13h7v7h-7z";
+    out property <string> window: "M3 5h18v14H3zM3 9h18";
+    out property <string> folder: "M3 6h6l2 2h10v11H3z";
+    out property <string> taskbar: "M3 17h18v3H3z";
+    out property <string> shield: "M12 3l8 3v6c0 5-3.5 8-8 9-4.5-1-8-4-8-9V6z";
+    out property <string> cpu: "M5 5h14v14H5zM9 9h6v6H9zM9 2v3M15 2v3M9 19v3M15 19v3";
+    out property <string> ram: "M3 7h18v10H3zM7 17v3M12 17v3M17 17v3M7 10v4M11 10v4";
+    out property <string> clock: "M12 3a9 9 0 1 0 0 18a9 9 0 0 0 0-18zM12 7v5l3 2";
+    out property <string> calendar: "M4 6h16v14H4zM4 10h16M9 3v4M15 3v4";
+    out property <string> net: "M7 4v16M3 16l4 4 4-4M17 20V4M13 8l4-4 4 4";
+    out property <string> disk: "M4 6h16v5H4zM4 13h16v5H4zM8 8.5h.01M8 15.5h.01";
+    out property <string> music: "M9 18V5l11-2v13M9 18a3 3 0 1 1-6 0a3 3 0 0 1 6 0zM20 16a3 3 0 1 1-6 0a3 3 0 0 1 6 0z";
+    out property <string> uptime: "M4 12h4l3-7 3 14 3-7h3";
+    out property <string> close: "M6 6l12 12M18 6L6 18";
+    out property <string> drag: "M9 6h.01M15 6h.01M9 12h.01M15 12h.01M9 18h.01M15 18h.01";
+    out property <string> logo-a: "M2.5 4h13v11h-13z";
+}

@@ -1,0 +1,438 @@
+// Templates: pick a look for your whole desktop, manage your own, and set
+// rules that switch templates by themselves.
+
+import { T, Glass, Icon, Primary, Ghost, Switch, Ico } from "kit.slint";
+import { MiniDesk } from "minidesk.slint";
+import { S, TplCard } from "state.slint";
+
+component Menu inherits Rectangle {
+    in property <bool> user;
+    callback act(string);
+    width: 210px;
+    height: col.preferred-height + 12px;
+    border-radius: 16px;
+    background: T.sheet;
+    border-width: 1px;
+    border-color: T.wash(0.14);
+    drop-shadow-blur: 30px;
+    drop-shadow-offset-y: 12px;
+    drop-shadow-color: #0602148c;
+    col := VerticalLayout {
+        padding: 6px;
+        for item in [
+            { id: "duplicate", label: "Duplicate", icon: Ico.duplicate, show: true },
+            { id: "export", label: "Export as file", icon: Ico.export, show: true },
+            { id: "reset", label: "Reset to original", icon: Ico.reset, show: !root.user },
+            { id: "delete", label: "Delete", icon: Ico.trash, show: root.user },
+        ]: Rectangle {
+            height: item.show ? 38px : 0px;
+            visible: item.show;
+            border-radius: 10px;
+            background: ta.has-hover ? T.wash(0.08) : transparent;
+            HorizontalLayout {
+                padding-left: 10px;
+                spacing: 10px;
+                Icon {
+                    d: item.icon;
+                    size: 16px;
+                    y: (parent.height - self.height) / 2;
+                    color: item.id == "delete" ? T.warn : T.ink;
+                }
+                Text {
+                    text: item.label;
+                    color: item.id == "delete" ? T.warn : T.ink;
+                    font-size: 13.5px;
+                    vertical-alignment: center;
+                }
+            }
+            ta := TouchArea {
+                mouse-cursor: pointer;
+                clicked => { root.act(item.id); }
+            }
+        }
+    }
+}
+
+component Card inherits Rectangle {
+    in property <TplCard> c;
+    in property <length> thumb-w;
+    in property <int> index;
+    callback menu();
+    width: thumb-w;
+    height: thumb-w * 0.625 + 62px;
+    property <bool> hov: area.has-hover;
+    Rectangle {
+        width: root.thumb-w;
+        height: root.thumb-w * 0.625;
+        border-radius: 18px;
+        clip: true;
+        border-width: root.c.active ? 2px : 1px;
+        border-color: root.c.active ? T.accent : T.wash(0.12);
+        drop-shadow-blur: 30px;
+        drop-shadow-offset-y: 12px;
+        drop-shadow-color: #08041266;
+        y: root.hov ? -3px : 0px;
+        animate y { duration: 320ms; easing: T.spring; }
+        MiniDesk {
+            t: root.c.tpl;
+            k: root.thumb-w / 1440px;
+        }
+        // Keeps the active ring above the picture.
+        Rectangle {
+            border-radius: 18px;
+            border-width: root.c.active ? 2px : 1px;
+            border-color: root.c.active ? T.accent : T.wash(0.12);
+        }
+        area := TouchArea {
+            mouse-cursor: pointer;
+            clicked => { S.edit-template(root.c.id); }
+        }
+    }
+    // Name and description on their own lines, so they are never cut short.
+    Text {
+        x: 2px;
+        y: root.thumb-w * 0.625 + 12px;
+        width: root.width - 4px;
+        text: root.c.name;
+        color: T.ink;
+        font-size: 15px;
+        font-weight: 600;
+        overflow: elide;
+    }
+    Text {
+        x: 2px;
+        y: root.thumb-w * 0.625 + 33px;
+        width: root.width - 4px;
+        text: root.c.desc;
+        color: T.ink-2;
+        font-size: 12.5px;
+        overflow: elide;
+    }
+    HorizontalLayout {
+        x: 0;
+        y: root.thumb-w * 0.625 + 60px;
+        width: self.preferred-width;
+        height: 32px;
+        spacing: 8px;
+        if root.c.active: HorizontalLayout {
+            padding-left: 2px;
+            padding-right: 8px;
+            alignment: center;
+            spacing: 6px;
+            Icon {
+                d: Ico.check;
+                size: 14px;
+                weight: 2.4px;
+                color: T.light ? T.hint : T.accent;
+                y: (parent.height - self.height) / 2;
+            }
+            Text {
+                text: "Active";
+                color: T.light ? T.hint : T.accent;
+                font-size: 12.5px;
+                font-weight: 600;
+                vertical-alignment: center;
+            }
+        }
+        if !root.c.active: VerticalLayout {
+            alignment: center;
+            Primary {
+                text: "Apply";
+                h: 32px;
+                clicked => { S.use-template(root.c.id); }
+            }
+        }
+        VerticalLayout {
+            alignment: center;
+            Ghost {
+                text: "Edit";
+                h: 32px;
+                clicked => { S.edit-template(root.c.id); }
+            }
+        }
+        VerticalLayout {
+            alignment: center;
+            Rectangle {
+                width: 32px;
+                height: 32px;
+                border-radius: 16px;
+                background: mt.has-hover ? T.wash(0.14) : T.wash(0.08);
+                accessible-role: button;
+                accessible-label: "More for " + root.c.name;
+                // Three dots.
+                for k in 3: Rectangle {
+                    x: 9px + k * 6px;
+                    y: 14.5px;
+                    width: 3.4px;
+                    height: 3.4px;
+                    border-radius: 1.7px;
+                    background: T.ink;
+                }
+                mt := TouchArea {
+                    mouse-cursor: pointer;
+                    clicked => { root.menu(); }
+                }
+            }
+        }
+    }
+}
+
+export component TemplatesPage inherits Rectangle {
+    property <length> pad: 40px;
+    property <length> gap: 22px;
+    property <length> cw: (root.width - 2 * root.pad - 3 * root.gap) / 4;
+    property <length> card-h: root.cw * 0.625 + 92px;
+    property <length> row2: 132px + root.card-h + 34px;
+
+    Flickable {
+        content-height: max(root.height, max(root.row2 + 24px + (floor(S.mine.length / 2) + 1) * (root.card-h + 26px), root.row2 + 24px + rules.height) + 24px);
+        // ---- header ----
+        Text {
+            x: root.pad;
+            y: 34px;
+            text: "Templates";
+            color: T.ink;
+            font-size: 34px;
+            font-weight: 700;
+            letter-spacing: -0.7px;
+        }
+        Text {
+            x: root.pad;
+            y: 80px;
+            text: "Pick a look for your whole desktop. Edit any template to make it yours.";
+            color: T.ink-2;
+            font-size: 14.5px;
+        }
+        Ghost {
+            x: root.width - root.pad - self.width;
+            y: 44px;
+            width: self.preferred-width;
+            text: "Import template";
+            icon: Ico.import;
+            clicked => { S.import-template(); }
+        }
+
+        // ---- built in ----
+        Text {
+            x: root.pad;
+            y: 124px;
+            text: "Built in";
+            color: T.ink-2;
+            font-size: 13px;
+            font-weight: 600;
+        }
+        for c[i] in S.builtins: Card {
+            x: root.pad + i * (root.cw + root.gap);
+            y: 148px;
+            thumb-w: root.cw;
+            c: c;
+            index: i;
+            menu => { S.menu-for = S.menu-for == i ? -1 : i; }
+        }
+
+        // ---- yours ----
+        Text {
+            x: root.pad;
+            y: root.row2;
+            text: "My templates";
+            color: T.ink-2;
+            font-size: 13px;
+            font-weight: 600;
+        }
+        for c[i] in S.mine: Card {
+            x: root.pad + mod(i, 2) * (root.cw + root.gap);
+            y: root.row2 + 24px + floor(i / 2) * (root.card-h + 26px);
+            thumb-w: root.cw;
+            c: c;
+            index: 100 + i;
+            menu => { S.menu-for = S.menu-for == 100 + i ? -1 : 100 + i; }
+        }
+        // "Make your own" comes after your templates.
+        Rectangle {
+            x: root.pad + mod(S.mine.length, 2) * (root.cw + root.gap);
+            y: root.row2 + 24px + floor(S.mine.length / 2) * (root.card-h + 26px);
+            width: root.cw;
+            height: root.cw * 0.625;
+            border-radius: 18px;
+            background: mk.has-hover ? T.wash(0.07) : T.wash(0.04);
+            border-width: 1.5px;
+            border-color: T.wash(0.16);
+            VerticalLayout {
+                alignment: center;
+                spacing: 10px;
+                padding: 20px;
+                HorizontalLayout {
+                    alignment: center;
+                    Icon {
+                        d: Ico.plus;
+                        size: 26px;
+                    }
+                }
+                Text {
+                    text: "Make your own";
+                    color: T.ink;
+                    font-size: 14px;
+                    font-weight: 600;
+                    horizontal-alignment: center;
+                }
+                Text {
+                    text: "Edit any template, then save it.";
+                    color: T.ink-2;
+                    font-size: 12.5px;
+                    horizontal-alignment: center;
+                    wrap: word-wrap;
+                }
+            }
+            mk := TouchArea {
+                mouse-cursor: pointer;
+                clicked => { S.edit-template(""); }
+            }
+        }
+
+        // ---- rules ----
+        Text {
+            x: root.pad + 2 * (root.cw + root.gap);
+            y: root.row2;
+            text: "Switch automatically";
+            color: T.ink-2;
+            font-size: 13px;
+            font-weight: 600;
+        }
+        rules := Glass {
+            x: root.pad + 2 * (root.cw + root.gap);
+            y: root.row2 + 24px;
+            width: 2 * root.cw + root.gap;
+            height: rl.preferred-height;
+            radius: 20px;
+            rl := VerticalLayout {
+                padding: 8px;
+                spacing: 4px;
+                if S.rules.length == 0: Text {
+                    text: "No rules yet. Switch to a template at night, while gaming, or when an app opens.";
+                    color: T.ink-2;
+                    font-size: 12.5px;
+                    wrap: word-wrap;
+                    height: 54px;
+                    vertical-alignment: center;
+                    horizontal-alignment: center;
+                }
+                for r[i] in S.rules: Rectangle {
+                    min-height: 62px;
+                    border-radius: 14px;
+                    background: T.wash(0.05);
+                    HorizontalLayout {
+                        padding: 8px;
+                        padding-left: 10px;
+                        spacing: 12px;
+                        Rectangle {
+                            width: 34px;
+                            height: 34px;
+                            y: (parent.height - self.height) / 2;
+                            border-radius: 10px;
+                            background: T.wash(0.08);
+                            Icon {
+                                d: r.kind == "app" ? Ico.app : (r.kind == "game" ? Ico.game : (r.kind == "battery" ? Ico.battery : Ico.moon));
+                                size: 17px;
+                                x: 8.5px;
+                                y: 8.5px;
+                            }
+                        }
+                        VerticalLayout {
+                            alignment: center;
+                            spacing: 2px;
+                            Text {
+                                text: r.when;
+                                color: T.ink;
+                                font-size: 13.5px;
+                                font-weight: 600;
+                                wrap: word-wrap;
+                            }
+                            Text {
+                                text: r.use;
+                                color: T.ink-2;
+                                font-size: 12px;
+                                wrap: word-wrap;
+                            }
+                        }
+                        Rectangle {
+                            width: 26px;
+                            height: 26px;
+                            y: (parent.height - self.height) / 2;
+                            border-radius: 13px;
+                            background: dt.has-hover ? T.wash(0.12) : transparent;
+                            accessible-role: button;
+                            accessible-label: "Delete rule";
+                            Icon {
+                                d: Ico.close;
+                                size: 14px;
+                                x: 6px;
+                                y: 6px;
+                                color: T.ink-3;
+                            }
+                            dt := TouchArea {
+                                mouse-cursor: pointer;
+                                clicked => { S.rule-delete(i); }
+                            }
+                        }
+                        Switch {
+                            y: (parent.height - self.height) / 2;
+                            on: r.on;
+                            label: r.when;
+                            toggled => { S.rule-toggle(i); }
+                        }
+                    }
+                }
+                Rectangle {
+                    height: 40px;
+                    border-radius: 12px;
+                    background: ad.has-hover ? T.wash(0.06) : transparent;
+                    HorizontalLayout {
+                        alignment: center;
+                        spacing: 8px;
+                        Icon {
+                            d: Ico.plus;
+                            size: 15px;
+                            weight: 2px;
+                            y: (parent.height - self.height) / 2;
+                        }
+                        Text {
+                            text: "Add a rule";
+                            color: T.ink;
+                            font-size: 13px;
+                            font-weight: 600;
+                            vertical-alignment: center;
+                        }
+                    }
+                    ad := TouchArea {
+                        mouse-cursor: pointer;
+                        clicked => { S.rule-new(); }
+                    }
+                }
+            }
+        }
+
+        // ---- the "..." menu ----
+        if S.menu-for >= 0: TouchArea {
+            // Clicking anywhere else closes it.
+            clicked => { S.menu-for = -1; }
+        }
+        if S.menu-for >= 0 && S.menu-for < 100: Menu {
+            x: root.pad + S.menu-for * (root.cw + root.gap) + root.cw - self.width;
+            y: 148px + root.cw * 0.625 + 98px;
+            user: false;
+            act(a) => {
+                S.template-action(S.builtins[S.menu-for].id, a);
+                S.menu-for = -1;
+            }
+        }
+        if S.menu-for >= 100: Menu {
+            x: root.pad + mod(S.menu-for - 100, 2) * (root.cw + root.gap) + root.cw - self.width;
+            y: root.row2 + 24px + floor((S.menu-for - 100) / 2) * (root.card-h + 26px) + root.cw * 0.625 + 98px;
+            user: true;
+            act(a) => {
+                S.template-action(S.mine[S.menu-for - 100].id, a);
+                S.menu-for = -1;
+            }
+        }
+    }
+}

@@ -1,0 +1,526 @@
+// Desktop widgets, drawn like the real ones. The live preview and the
+// widget builder both use this, on the desktop's own sizes times `k`.
+
+// The colors of one part of a template (from cw-core). Previews use the
+// template's own, never the app's, so each one shows its real colors.
+export struct Skin {
+    bg: color,
+    // The panel color without see-through.
+    fill: color,
+    edge: color,
+    ink: color,
+    dim: color,
+    wash: color,
+    wash-k: float,
+    // The main color, and a deeper one next to it.
+    tint: color,
+    deep: color,
+    light: bool,
+    round: float,
+}
+
+export global Pal {
+    public pure function wash(s: Skin, a: float) -> color { return s.wash.with-alpha(min(a * s.wash-k, 1)); }
+    // A color thinned with white.
+    public pure function pastel(tint: color, k: float) -> color { return tint.mix(#ffffff, k); }
+}
+
+// The bow. Same shape as the desktop's (cw-core).
+export component Bow inherits Rectangle {
+    in property <color> tint;
+    in property <color> loops: Pal.pastel(tint, 0.75);
+    in property <color> tails: Pal.pastel(tint, 0.5);
+    in property <color> knot: tint;
+    height: self.width * 0.7;
+    for d in ["M50 24C46 38 38 50 27 60L36 59L40 68C49 55 54 40 52 24Z", "M50 24C54 38 62 50 73 60L64 59L60 68C51 55 46 40 48 24Z"]: Path {
+        width: 100%;
+        height: 100%;
+        viewbox-width: 100;
+        viewbox-height: 70;
+        commands: d;
+        fill: root.tails;
+        stroke-width: 0px;
+    }
+    for d in ["M48 21C38 8 20 0 10 4C2 8 2 34 10 38C20 42 38 34 48 25Z", "M52 21C62 8 80 0 90 4C98 8 98 34 90 38C80 42 62 34 52 25Z"]: Path {
+        width: 100%;
+        height: 100%;
+        viewbox-width: 100;
+        viewbox-height: 70;
+        commands: d;
+        fill: root.loops;
+        stroke-width: 0px;
+    }
+    Rectangle {
+        x: root.width * 0.43;
+        y: root.width * 0.14;
+        width: root.width * 0.14;
+        height: root.width * 0.17;
+        border-radius: root.width * 0.06;
+        background: root.knot;
+    }
+}
+
+export struct Piece {
+    label: string,
+    value: string,
+    // 0..1, or below 0 for things without a percentage (time, date).
+    pct: float,
+    color: color,
+    // 0 ring, 1 bar, 2 plain number.
+    mode: int,
+    // Its place in the card, and its text size and ring radius.
+    x: float,
+    y: float,
+    w: float,
+    h: float,
+    size: float,
+    r: float,
+    labels: bool,
+    on: bool,
+}
+
+// A desktop card, already placed (design units).
+export struct Card {
+    // "sys", "batt", "batt-bows", "bows", "level", "uptime", "uptime-low", "uptime-bow", "cal", "week", "net", "storage" or "custom".
+    kind: string,
+    title: string,
+    x: float,
+    y: float,
+    w: float,
+    h: float,
+    // 0 glass, 1 solid, 2 none.
+    bg: int,
+    parts: [Piece],
+}
+
+// Today, for the calendar.
+export global Today {
+    in property <string> weekday: "WEDNESDAY";
+    in property <string> month: "December 2026";
+    in property <int> day: 16;
+    // Empty cells before the 1st (Monday first), and days in the month.
+    in property <int> lead: 1;
+    in property <int> days: 31;
+    // Days in the month before.
+    in property <int> prev: 30;
+}
+
+component RingArc inherits Rectangle {
+    in property <Skin> skin;
+    in property <float> pct;
+    in property <color> tint;
+    in property <length> r;
+    in property <length> line;
+    width: 2 * r + line;
+    height: self.width;
+    property <angle> a: clamp(root.pct, 0.001, 0.999) * 360deg;
+    Path {
+        width: root.width;
+        height: root.height;
+        viewbox-width: 100;
+        viewbox-height: 100;
+        commands: "M50 8A42 42 0 1 1 49.99 8";
+        stroke: Pal.wash(root.skin, 0.14);
+        stroke-width: root.line;
+        fill: transparent;
+    }
+    if root.pct > 0.004: Path {
+        width: root.width;
+        height: root.height;
+        viewbox-width: 100;
+        viewbox-height: 100;
+        stroke: root.tint;
+        stroke-width: root.line;
+        stroke-line-cap: round;
+        fill: transparent;
+        MoveTo { x: 50; y: 8; }
+        ArcTo {
+            x: 50 + 42 * sin(root.a);
+            y: 50 - 42 * cos(root.a);
+            radius-x: 42;
+            radius-y: 42;
+            large-arc: root.pct > 0.5;
+            sweep: true;
+        }
+    }
+}
+
+component Label inherits Text {
+    in property <Skin> skin;
+    color: skin.dim;
+    height: self.font-size * 1.21;
+}
+
+component PieceView inherits Rectangle {
+    in property <Piece> p;
+    in property <Skin> skin;
+    in property <float> k;
+    in property <string> tfont;
+    in property <string> cfont;
+    pure function u(n: float) -> length { return n * root.k * 1px; }
+    property <float> label-h: p.labels ? 20 : 0;
+    property <float> cy: (p.h - root.label-h) / 2;
+    x: u(p.x);
+    y: u(p.y);
+    width: u(p.w);
+    height: u(p.h);
+
+    if p.mode == 1: Rectangle {
+        y: u((p.h - 30) / 2);
+        height: u(30);
+        if p.labels: Label {
+            skin: root.skin;
+            x: 0;
+            y: u(1);
+            width: parent.width * 0.55;
+            text: p.label;
+            font-size: u(12);
+            font-family: root.tfont;
+            overflow: elide;
+        }
+        Label {
+            skin: root.skin;
+            x: p.labels ? parent.width - self.width : 0;
+            y: 0;
+            text: p.value;
+            color: root.skin.ink;
+            font-size: u(13);
+            font-weight: 600;
+            font-family: root.tfont;
+        }
+        if p.pct >= 0: Rectangle {
+            x: 0;
+            y: u(23);
+            width: parent.width;
+            height: u(6);
+            border-radius: u(3);
+            background: Pal.wash(root.skin, 0.14);
+            Rectangle {
+                x: 0;
+                width: max(parent.height, parent.width * clamp(p.pct, 0, 1));
+                height: parent.height;
+                border-radius: u(3);
+                background: p.color;
+            }
+        }
+    }
+    if p.mode == 0: RingArc {
+        skin: root.skin;
+        r: u(p.r);
+        line: u(6);
+        pct: p.pct;
+        tint: p.color;
+        x: (root.width - self.width) / 2;
+        y: u(root.cy) - self.height / 2;
+    }
+    if p.mode != 1: Text {
+        x: (root.width - self.width) / 2;
+        y: u(root.cy) - self.height / 2;
+        text: p.value;
+        color: root.skin.ink;
+        font-size: u(p.size);
+        font-weight: 600;
+        font-family: p.mode == 0 ? root.tfont : root.cfont;
+        horizontal-alignment: center;
+    }
+    if p.mode != 1 && p.labels: Label {
+            skin: root.skin;
+        x: (root.width - self.width) / 2;
+        y: u(min(root.cy + (p.mode == 0 ? p.r + 6 : p.size * 0.5 + 5), p.h - 14));
+        text: p.label;
+        font-size: u(11.5);
+        font-family: root.tfont;
+    }
+}
+
+export component CardView inherits Rectangle {
+    in property <Card> c;
+    // The widgets' look, and the one for cards without a background.
+    in property <Skin> card-skin;
+    in property <Skin> bare;
+    in property <color> bow;
+    property <Skin> skin: c.bg == 2 ? bare : card-skin;
+    property <color> tint: skin.tint;
+    property <color> down: skin.light ? skin.deep : #7fd4ff;
+    property <color> up: skin.light ? skin.tint : #ffb08a;
+    in property <float> k: 1;
+    in property <color> edge;
+    in property <string> tfont;
+    in property <string> cfont;
+    in property <bool> smooth;
+    pure function u(n: float) -> length { return n * root.k * 1px; }
+    width: u(c.w);
+    height: u(c.h);
+    border-radius: u(28) * card-skin.round;
+    background: c.bg == 2 ? transparent : (c.bg == 1 ? skin.fill : skin.bg);
+    border-width: c.bg == 2 ? 0px : max(1px, u(1));
+    border-color: root.edge;
+
+    // Title.
+    if c.kind != "cal": Label {
+            skin: root.skin;
+        x: u(16);
+        y: u(16);
+        width: root.width - u(32);
+        text: c.title;
+        font-size: u(12);
+        font-weight: 600;
+        font-family: root.tfont;
+        overflow: elide;
+    }
+
+    // Your own widgets, and CPU & RAM.
+    if c.kind == "custom" || c.kind == "sys": Rectangle {
+        for p in c.parts: PieceView {
+            skin: root.skin;
+            p: p;
+            k: root.k;
+            tfont: root.tfont;
+            cfont: root.cfont;
+            opacity: p.on ? 1 : 0;
+            animate x, y, width, height { duration: root.smooth ? 380ms : 0ms; easing: cubic-bezier(0.3, 1.35, 0.5, 1); }
+            animate opacity { duration: root.smooth ? 200ms : 0ms; }
+        }
+    }
+
+    // Battery and uptime: a big number.
+    if c.kind == "batt" || c.kind == "batt-bows" || c.kind == "uptime" || c.kind == "uptime-low" || c.kind == "uptime-bow" || c.kind == "storage": Rectangle {
+        big := Text {
+            x: u(16);
+            y: u(c.kind == "storage" ? 44 : 42);
+            text: c.parts[0].value;
+            color: root.skin.ink;
+            font-size: u(c.kind == "storage" ? 30 : 40);
+            font-weight: 600;
+            font-family: root.tfont;
+        }
+        Label {
+            skin: root.skin;
+            x: big.x + big.width + u(5);
+            y: big.y + big.height - self.height - u(c.kind == "storage" ? 5 : 7);
+            text: c.parts[0].label;
+            font-size: u(c.kind == "storage" ? 13 : 16);
+            font-family: root.tfont;
+        }
+        if c.kind == "batt" || c.kind == "storage": Rectangle {
+            x: u(16);
+            y: u(98);
+            width: root.width - u(32);
+            height: u(c.kind == "storage" ? 8 : 22);
+            border-radius: u(c.kind == "storage" ? 4 : 8);
+            background: Pal.wash(root.skin, 0.14);
+            Rectangle {
+                x: 0;
+                width: parent.width * clamp(c.parts[0].pct, 0, 1);
+                height: parent.height;
+                border-radius: parent.border-radius;
+                background: c.parts[0].color;
+            }
+        }
+        Label {
+            skin: root.skin;
+            x: u(16);
+            y: u(c.kind == "storage" ? 116 : (c.kind == "uptime" ? 106 : 132));
+            width: root.width - u(32);
+            height: u(40);
+            visible: c.kind != "uptime-low" && c.kind != "uptime-bow";
+            text: c.kind == "storage" ? "C: · 512 GB" : (c.kind == "uptime" ? "Since you last started Windows" : "Charging");
+            font-size: u(12);
+            font-family: root.tfont;
+            wrap: word-wrap;
+        }
+    }
+
+    // Network: two lines and two speeds.
+    if c.kind == "net": Rectangle {
+        for l[i] in [
+            { d: "M0 34L12 30L24 33L36 26L48 30L60 24L72 28L84 20L96 26L108 22L120 28L132 24L141 27", col: root.up },
+            { d: "M0 28L12 20L24 24L36 10L48 16L60 6L72 18L84 12L96 4L108 14L120 8L132 18L141 10", col: root.down },
+        ]: Path {
+            x: u(16);
+            y: u(44);
+            width: root.width - u(32);
+            height: u(44);
+            viewbox-width: 141;
+            viewbox-height: 44;
+            commands: l.d;
+            stroke: l.col;
+            stroke-width: max(1px, u(2));
+            fill: transparent;
+        }
+        Label {
+            skin: root.skin;
+            x: u(16);
+            y: root.height - u(32);
+            text: "↓ 2.4 MB/s";
+            color: root.down;
+            font-size: u(12.5);
+            font-weight: 600;
+            font-family: root.tfont;
+        }
+        Label {
+            skin: root.skin;
+            x: root.width - u(16) - self.width;
+            y: root.height - u(32);
+            text: "↑ 0.3";
+            color: root.skin.light ? root.skin.dim : root.up;
+            font-size: u(12.5);
+            font-weight: 600;
+            font-family: root.tfont;
+        }
+    }
+
+    // Calendar.
+    if c.kind == "cal": Rectangle {
+        Label {
+            skin: root.skin;
+            x: u(16);
+            y: u(14);
+            text: Today.weekday;
+            color: root.tint;
+            font-size: u(12);
+            font-weight: 700;
+            font-family: root.tfont;
+        }
+        Text {
+            x: u(14);
+            y: u(50);
+            text: Today.day;
+            color: root.skin.ink;
+            font-size: u(58);
+            font-weight: 600;
+            font-family: root.cfont;
+        }
+        Label {
+            skin: root.skin;
+            x: u(16);
+            y: root.height - u(30);
+            text: Today.month;
+            font-size: u(12);
+            font-family: root.tfont;
+        }
+        property <length> gx: u(116);
+        property <length> cw: (root.width - self.gx - u(14)) / 7;
+        property <int> rows: ceil((Today.lead + Today.days) / 7);
+        property <length> top: u(self.rows > 5 ? 34 : 38);
+        property <length> step: u(self.rows > 5 ? 21 : 23);
+        for d[i] in ["M", "T", "W", "T", "F", "S", "S"]: Label {
+            skin: root.skin;
+            x: parent.gx + parent.cw * i;
+            y: u(16);
+            width: parent.cw;
+            text: d;
+            color: root.skin.dim;
+            font-size: u(10.5);
+            font-weight: 600;
+            font-family: root.tfont;
+            horizontal-alignment: center;
+        }
+        for n in Today.days: Rectangle {
+            property <int> cell: Today.lead + n;
+            property <bool> today: n + 1 == Today.day;
+            x: parent.gx + parent.cw * mod(self.cell, 7) + (parent.cw - self.width) / 2;
+            y: parent.top + parent.step * floor(self.cell / 7) - u(2);
+            width: u(22);
+            height: u(22);
+            border-radius: u(11);
+            background: self.today ? root.tint : transparent;
+            Text {
+                text: n + 1;
+                color: parent.today ? ((root.tint.red * 0.2126 + root.tint.green * 0.7152 + root.tint.blue * 0.0722 > 128 ? #1a0f0a : #ffffff)) : root.skin.ink;
+                font-size: u(11.5);
+                font-weight: parent.today ? 700 : 500;
+                font-family: root.tfont;
+                horizontal-alignment: center;
+                vertical-alignment: center;
+            }
+        }
+    }
+
+    // The low uptime card has a bow instead of the small print.
+    if c.kind == "uptime-bow": Bow {
+        x: root.width - u(50);
+        y: root.height - u(40);
+        width: u(34);
+        tint: root.bow;
+    }
+
+    // Battery as five bows.
+    if c.kind == "bows" || c.kind == "level" || c.kind == "batt-bows": Rectangle {
+        if c.kind != "batt-bows": Text {
+            x: u(16);
+            y: u(42);
+            text: c.parts[0].value;
+            color: root.skin.ink;
+            font-size: u(34);
+            font-weight: 600;
+            font-family: root.tfont;
+        }
+        if c.kind != "level": Rectangle {
+            for i in 5: Bow {
+                property <bool> on: i < c.parts[0].pct;
+                x: u(16) + i * (root.width - u(56)) / 4;
+                y: u(101);
+                width: u(24);
+                tint: root.bow;
+                loops: self.on ? Pal.pastel(root.bow, 0.75) : Pal.wash(root.skin, 0.14);
+                tails: self.on ? Pal.pastel(root.bow, 0.5) : Pal.wash(root.skin, 0.14);
+                knot: self.on ? root.bow : Pal.wash(root.skin, 0.2);
+            }
+        }
+        if c.kind == "level": Rectangle {
+            x: u(16);
+            y: u(102);
+            width: root.width - u(32);
+            height: u(14);
+            border-radius: u(7);
+            background: Pal.wash(root.skin, 0.14);
+            Rectangle {
+                x: 0;
+                width: parent.width * c.parts[0].pct;
+                border-radius: u(7);
+                background: root.tint;
+            }
+        }
+    }
+
+    // The week, Monday first.
+    if c.kind == "week": week := Rectangle {
+        property <int> wd: mod(Today.lead + Today.day - 1, 7);
+        property <length> cw: (root.width - u(32)) / 7;
+        for d[i] in ["Mo", "Tu", "We", "Th", "Fr", "Sa", "Su"]: cell := Rectangle {
+            property <int> n: Today.day - week.wd + i;
+            x: u(16) + parent.cw * i;
+            y: 0;
+            width: parent.cw;
+            height: root.height;
+            Label {
+                skin: root.skin;
+                y: u(50);
+                width: parent.width;
+                text: d;
+                font-size: u(12.5);
+                font-weight: 600;
+                font-family: root.tfont;
+                horizontal-alignment: center;
+            }
+            Rectangle {
+                x: (parent.width - self.width) / 2;
+                y: u(79);
+                width: u(34);
+                height: u(34);
+                border-radius: u(17);
+                background: i == week.wd ? (root.skin.light ? Pal.pastel(root.tint, 0.6) : root.tint) : transparent;
+                Text {
+                    text: cell.n < 1 ? cell.n + Today.prev : (cell.n > Today.days ? cell.n - Today.days : cell.n);
+                    color: i == week.wd && !root.skin.light ? (root.tint.red * 0.2126 + root.tint.green * 0.7152 + root.tint.blue * 0.0722 > 128 ? #1a0f0a : #ffffff) : root.skin.ink;
+                    font-size: u(15);
+                    font-weight: 700;
+                    font-family: root.tfont;
+                    horizontal-alignment: center;
+                    vertical-alignment: center;
+                }
+            }
+        }
+    }
+}

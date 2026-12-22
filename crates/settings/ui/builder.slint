@@ -1,0 +1,330 @@
+// Widget builder: pick a card size, the pieces inside, and a style.
+
+import { T, Glass, Icon, Primary, Ghost, Switch, SwitchRow, Heading, Seg, Ico } from "kit.slint";
+import { S } from "state.slint";
+import { CardView } from "cards.slint";
+
+export global Pieces {
+    out property <[{id: string, label: string, icon: string, value: string, pct: float, text-only: bool}]> list: [
+        { id: "cpu", label: "CPU", icon: Ico.cpu, value: "12%", pct: 0.12, text-only: false },
+        { id: "ram", label: "RAM", icon: Ico.ram, value: "41%", pct: 0.41, text-only: false },
+        { id: "batt", label: "Battery", icon: Ico.battery, value: "82%", pct: 0.82, text-only: false },
+        { id: "time", label: "Time", icon: Ico.clock, value: "9:41", pct: 0, text-only: true },
+        { id: "date", label: "Date", icon: Ico.calendar, value: "Wed 16", pct: 0, text-only: true },
+        { id: "net", label: "Network", icon: Ico.net, value: "2.4 MB/s", pct: 0.4, text-only: false },
+        { id: "disk", label: "Storage", icon: Ico.disk, value: "200 GB", pct: 0.61, text-only: false },
+        { id: "music", label: "Music", icon: Ico.music, value: "1:27", pct: 0.38, text-only: false },
+        { id: "uptime", label: "Uptime", icon: Ico.uptime, value: "3 h", pct: 0, text-only: true },
+    ];
+}
+
+export component BuilderPage inherits Rectangle {
+    property <int> limit: S.wb-size == 0 ? 2 : (S.wb-size == 2 ? 6 : 4);
+    property <int> count: (S.wb-pieces[0] ? 1 : 0) + (S.wb-pieces[1] ? 1 : 0) + (S.wb-pieces[2] ? 1 : 0) + (S.wb-pieces[3] ? 1 : 0) + (S.wb-pieces[4] ? 1 : 0) + (S.wb-pieces[5] ? 1 : 0) + (S.wb-pieces[6] ? 1 : 0) + (S.wb-pieces[7] ? 1 : 0) + (S.wb-pieces[8] ? 1 : 0);
+    // Side panels give up a little room on small windows, and the card
+    // shrinks to fit between them, so nothing ever slides under a panel.
+    property <length> left-w: root.width < 1100px ? 256px : 300px;
+    property <length> right-w: root.width < 1100px ? 280px : 340px;
+    // Desktop sizes times this: a small card looks small, a large one large.
+    property <float> k: min(1.4, min((root.mid-w - 40px) / 360px, (root.height - 200px) / 230px));
+    init => { S.wb-changed(); }
+
+    // ---------- left: size and pieces ----------
+    Glass {
+        x: 0;
+        width: root.left-w;
+        height: root.height;
+        VerticalLayout {
+            padding: 16px;
+            spacing: 18px;
+            alignment: start;
+            Rectangle {
+                height: 36px;
+                border-radius: 12px;
+                background: bk.has-hover ? T.wash(0.07) : transparent;
+                HorizontalLayout {
+                    padding-left: 8px;
+                    spacing: 8px;
+                    Icon {
+                        d: Ico.back;
+                        size: 16px;
+                        weight: 2px;
+                        y: 10px;
+                        color: T.ink-2;
+                    }
+                    Text {
+                        text: "All widgets";
+                        color: T.ink-2;
+                        font-size: 13px;
+                        font-weight: 500;
+                        vertical-alignment: center;
+                    }
+                }
+                bk := TouchArea {
+                    mouse-cursor: pointer;
+                    clicked => {
+                        S.page = 1;
+                        S.section = 6;
+                    }
+                }
+            }
+            Heading {
+                text: "1. Card size";
+            }
+            HorizontalLayout {
+                spacing: 8px;
+                for z[i] in [{ l: "Small", w: 22px, h: 22px }, { l: "Medium", w: 40px, h: 22px }, { l: "Large", w: 40px, h: 34px }]: Rectangle {
+                    height: 78px;
+                    horizontal-stretch: 1;
+                    min-width: 10px;
+                    preferred-width: 10px;
+                    border-radius: 14px;
+                    background: S.wb-size == i ? T.accent.with-alpha(0.16) : (za.has-hover ? T.wash(0.08) : T.wash(0.06));
+                    border-width: S.wb-size == i ? 1.5px : 0px;
+                    border-color: T.accent;
+                    accessible-role: button;
+                    accessible-label: z.l;
+                    VerticalLayout {
+                        alignment: center;
+                        spacing: 8px;
+                        // Same height for all three, so the names line up.
+                        Rectangle {
+                            height: 34px;
+                            Rectangle {
+                                x: (parent.width - self.width) / 2;
+                                y: (parent.height - self.height) / 2;
+                                width: z.w;
+                                height: z.h;
+                                border-radius: 5px;
+                                background: S.wb-size == i ? T.accent : T.wash(0.40);
+                            }
+                        }
+                        Text {
+                            text: z.l;
+                            color: T.ink;
+                            font-size: 12px;
+                            font-weight: 600;
+                            horizontal-alignment: center;
+                        }
+                    }
+                    za := TouchArea {
+                        mouse-cursor: pointer;
+                        clicked => {
+                            S.wb-size = i;
+                            S.wb-changed();
+                        }
+                    }
+                }
+            }
+            Text {
+                text: "Holds up to " + root.limit + " pieces";
+                color: T.ink-2;
+                font-size: 12px;
+            }
+            Heading {
+                text: "2. Pick what goes inside";
+            }
+            for row in 3: HorizontalLayout {
+                spacing: 8px;
+                for col in 3: Rectangle {
+                    property <int> i: row * 3 + col;
+                    property <bool> on: S.wb-pieces[i];
+                    property <bool> blocked: !on && root.count >= root.limit;
+                    height: 74px;
+                    horizontal-stretch: 1;
+                    min-width: 10px;
+                    preferred-width: 10px;
+                    border-radius: 14px;
+                    background: on ? T.accent.with-alpha(0.18) : (pa.has-hover && !blocked ? T.wash(0.08) : T.wash(0.06));
+                    border-width: on ? 1.5px : 0px;
+                    border-color: T.accent;
+                    opacity: blocked ? 0.4 : 1;
+                    animate background, opacity { duration: 180ms; }
+                    accessible-role: checkbox;
+                    accessible-label: Pieces.list[i].label;
+                    accessible-checked: on;
+                    VerticalLayout {
+                        alignment: center;
+                        spacing: 7px;
+                        HorizontalLayout {
+                            alignment: center;
+                            Icon {
+                                d: Pieces.list[i].icon;
+                                size: 20px;
+                            }
+                        }
+                        Text {
+                            text: Pieces.list[i].label;
+                            color: T.ink;
+                            font-size: 12px;
+                            font-weight: 500;
+                            horizontal-alignment: center;
+                            overflow: elide;
+                        }
+                    }
+                    pa := TouchArea {
+                        mouse-cursor: blocked ? default : pointer;
+                        clicked => {
+                            if (!blocked) {
+                                S.wb-pieces[i] = !on;
+                                S.wb-changed();
+                            }
+                        }
+                    }
+                }
+            }
+        }
+    }
+
+    // ---------- center: the live card ----------
+    property <length> mid-x: root.left-w + 12px;
+    property <length> mid-w: root.width - root.left-w - root.right-w - 24px;
+    Text {
+        x: root.mid-x + 20px;
+        y: 14px;
+        text: "Widget builder";
+        color: T.ink;
+        font-size: 22px;
+        font-weight: 700;
+    }
+    Text {
+        x: root.mid-x + 20px;
+        y: 44px;
+        width: root.mid-w - 40px;
+        text: "This is how it will look on your desktop.";
+        color: T.ink-2;
+        font-size: 13px;
+        overflow: elide;
+    }
+    card := CardView {
+        x: root.mid-x + (root.mid-w - self.width) / 2;
+        y: (root.height - self.height) / 2;
+        c: S.wb-card;
+        k: root.k;
+        card-skin: S.preview.sw;
+        bare: S.preview.sb;
+        bow: S.preview.bow;
+        tfont: S.d.text-font;
+        cfont: S.d.clock-font;
+        smooth: true;
+        animate width, height { duration: 420ms; easing: T.spring; }
+        if root.count == 0: Text {
+            x: 20px;
+            width: parent.width - 40px;
+            height: parent.height;
+            text: "Pick pieces on the left to fill this card";
+            color: T.ink-2;
+            font-size: 13px;
+            horizontal-alignment: center;
+            vertical-alignment: center;
+            wrap: word-wrap;
+        }
+    }
+    Text {
+        x: root.mid-x;
+        y: card.y + card.height + 20px;
+        width: root.mid-w;
+        text: root.count + " of " + root.limit + " pieces";
+        color: T.ink-2;
+        font-size: 12.5px;
+        horizontal-alignment: center;
+    }
+
+    // ---------- right: style ----------
+    Glass {
+        x: root.width - root.right-w;
+        width: root.right-w;
+        height: root.height;
+        VerticalLayout {
+            padding: 20px;
+            spacing: 18px;
+            alignment: start;
+            Heading {
+                text: "3. Style it";
+            }
+            VerticalLayout {
+                spacing: 8px;
+                Text {
+                    text: "Name";
+                    color: T.ink-2;
+                    font-size: 13px;
+                }
+                Rectangle {
+                    height: 40px;
+                    border-radius: 12px;
+                    background: T.wash(0.08);
+                    border-width: name-in.has-focus ? 1.5px : 0px;
+                    border-color: T.accent;
+                    name-in := TextInput {
+                        x: 12px;
+                        width: parent.width - 24px;
+                        text <=> S.wb-name;
+                        color: T.ink;
+                        font-size: 14px;
+                        vertical-alignment: center;
+                        single-line: true;
+                        edited => { S.wb-changed(); }
+                    }
+                    // Named after its pieces until you type your own.
+                    if S.wb-name == "": Text {
+                        x: 12px;
+                        width: parent.width - 24px;
+                        text: S.wb-auto;
+                        color: T.ink-3;
+                        font-size: 14px;
+                        vertical-alignment: center;
+                        overflow: elide;
+                    }
+                }
+            }
+            Heading {
+                text: "Show numbers as";
+            }
+            Seg {
+                items: ["Rings", "Bars", "Numbers"];
+                current: S.wb-show;
+                picked(i) => {
+                    S.wb-show = i;
+                    S.wb-changed();
+                }
+            }
+            Heading {
+                text: "Background";
+            }
+            Seg {
+                items: ["Glass", "Solid", "None"];
+                current: S.wb-bg;
+                picked(i) => {
+                    S.wb-bg = i;
+                    S.wb-changed();
+                }
+            }
+            SwitchRow {
+                title: "Show labels";
+                sub: "The name of each piece";
+                on: S.wb-labels;
+                toggled => {
+                    S.wb-labels = !S.wb-labels;
+                    S.wb-changed();
+                }
+            }
+            Rectangle {
+                height: 30px;
+            }
+            Primary {
+                text: S.wb-added ? "Added to your desktop" : "Add to desktop";
+                done: S.wb-added;
+                enabled: root.count > 0;
+                h: 46px;
+                clicked => { S.wb-add(); }
+            }
+            Text {
+                text: "It lands on your desktop next to your other widgets.";
+                color: T.ink-2;
+                font-size: 12px;
+                horizontal-alignment: center;
+                wrap: word-wrap;
+            }
+        }
+    }
+}

@@ -1,0 +1,36 @@
+[package]
+name = "cooler-windows"
+description = "Cooler Windows settings window."
+version.workspace = true
+edition.workspace = true
+
+[[bin]]
+name = "cooler-windows"
+path = "src/main.rs"
+
+[dependencies]
+cw-core.workspace = true
+slint = { version = "1.19", features = ["raw-window-handle-06"] }
+raw-window-handle = "0.6"
+toml.workspace = true
+image = { version = "0.25", default-features = false, features = ["jpeg", "png", "bmp", "webp"] }
+
+[dependencies.windows-sys]
+workspace = true
+features = [
+    "Win32_Foundation",
+    "Win32_Graphics_Dwm",
+    "Win32_Graphics_Gdi",
+    "Win32_Storage_FileSystem",
+    "Win32_System_Power",
+    "Win32_System_Registry",
+    "Win32_System_SystemInformation",
+    "Win32_System_Threading",
+    "Win32_UI_Controls_Dialogs",
+    "Win32_UI_Shell",
+    "Win32_UI_WindowsAndMessaging",
+]
+
+[build-dependencies]
+slint-build = "1.19"
+embed-resource = "3"

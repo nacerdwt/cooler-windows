@@ -1,0 +1,507 @@
+// A small, live copy of your desktop: the template preview used on the
+// Templates screen, in the Editor and in the welcome.
+// Everything is laid out on a 1440 x 900 canvas and scaled by `k`.
+
+import { Icon, FillIcon } from "kit.slint";
+import { Card, CardView, Bow, Pal, Skin } from "cards.slint";
+
+// A template as the preview needs it.
+export struct Tpl {
+    theme: string,
+    accent: color,
+    // Looks: island, dock, widgets, Control Center, and bare on the wallpaper.
+    si: Skin,
+    sd: Skin,
+    sw: Skin,
+    sc: Skin,
+    sb: Skin,
+    thin-clock: bool,
+    bow: color,
+    bow-island: bool,
+    bow-dock: bool,
+    face: bool,
+    tiles: bool,
+    gap: float,
+    island-tint: color,
+    dock-tint: color,
+    widgets-tint: color,
+    cc-tint: color,
+    // "dunes", "aurora", "bow", "black", "image", "video" or "current".
+    wall: string,
+    wall-img: image,
+    dim: float,
+    island: bool,
+    eyes: bool,
+    eye-style: string,
+    isize: string,
+    corner: bool,
+    corner-pos: string,
+    square: string,
+    dock: bool,
+    dsize: float,
+    clock: bool,
+    cards: [Card],
+    glow-island: bool,
+    glow-dock: bool,
+    glow-widgets: bool,
+    glow-cc: bool,
+    glow-edges: bool,
+    glow-windows: bool,
+    glow: color,
+    glow2: color,
+    cfont: string,
+    tfont: string,
+}
+
+component Glow inherits Rectangle {
+    in property <color> a;
+    in property <color> b;
+    in property <length> blur;
+    in property <length> r;
+    // Two soft colored shadows read as the rainbow glow. (A shadow needs a
+    // filled shape; the panel on top hides the fill.)
+    Rectangle {
+        x: -root.blur * 0.25;
+        width: root.width;
+        height: root.height;
+        border-radius: root.r;
+        background: root.a.with-alpha(0.55);
+        drop-shadow-blur: root.blur;
+        drop-shadow-color: root.a.with-alpha(0.9);
+    }
+    Rectangle {
+        x: root.blur * 0.25;
+        width: root.width;
+        height: root.height;
+        border-radius: root.r;
+        background: root.b.with-alpha(0.45);
+        drop-shadow-blur: root.blur;
+        drop-shadow-color: root.b.with-alpha(0.8);
+    }
+}
+
+export component MiniDesk inherits Rectangle {
+    in property <Tpl> t;
+    in property <float> k: 0.25;
+    in property <bool> cc-open;
+    in property <bool> show-window;
+    in property <string> time: "08:41";
+    in property <string> date: "Wednesday, 16 December";
+    width: 1440px * k;
+    height: 900px * k;
+    clip: true;
+
+    pure function u(n: float) -> length {
+        return n * root.k * 1px;
+    }
+    // ---------------- wallpaper ----------------
+    Rectangle {
+        background: t.wall == "black" ? #000000 : (t.wall == "aurora" ? #06070f : (t.wall == "video" ? #0b0c10 : (t.wall == "bow" ? #fdecf1 : #241845)));
+    }
+    if t.wall == "dunes": Image {
+        width: root.width;
+        height: root.height;
+        source: @image-url("../../../assets/wallpapers/dunes.jpg");
+        image-fit: cover;
+    }
+    if t.wall == "aurora": Image {
+        width: root.width;
+        height: root.height;
+        source: @image-url("../../../assets/wallpapers/aurora.jpg");
+        image-fit: cover;
+    }
+    if t.wall == "bow": Image {
+        width: root.width;
+        height: root.height;
+        source: @image-url("../../../assets/wallpapers/pink-bow.jpg");
+        image-fit: cover;
+    }
+    if t.wall == "image" || t.wall == "current": Image {
+        width: root.width;
+        height: root.height;
+        source: t.wall-img;
+        image-fit: cover;
+    }
+    if t.wall == "video": Rectangle {
+        x: (root.width - self.width) / 2;
+        y: (root.height - self.height) / 2;
+        width: u(300);
+        height: u(56);
+        border-radius: u(18);
+        background: #ffffff14;
+        HorizontalLayout {
+            alignment: center;
+            spacing: u(12);
+            FillIcon {
+                d: "M7 4.5v15l13-7.5z";
+                size: u(22);
+                y: (parent.height - self.height) / 2;
+            }
+            Text {
+                text: "Video wallpaper · looping";
+                color: #ffffffb3;
+                font-size: u(18);
+                vertical-alignment: center;
+            }
+        }
+    }
+    if t.dim > 0: Rectangle {
+        background: #000000;
+        opacity: t.dim / 100;
+    }
+
+    // ---------------- widgets ----------------
+    if t.clock: Text {
+            x: u(44);
+            y: u(54);
+            text: root.time;
+            color: t.sb.ink;
+            font-size: u(112);
+            font-family: t.cfont;
+            font-weight: t.thin-clock ? 300 : 400;
+    }
+    if t.clock: Text {
+            x: u(51);
+            y: u(191);
+            text: root.date;
+            color: t.sb.light ? t.sb.ink : t.sb.ink.with-alpha(0.86);
+            font-size: u(20);
+            font-weight: 500;
+            font-family: t.tfont;
+    }
+    for c in t.cards: Rectangle {
+        x: u(c.x);
+        y: u(c.y);
+        width: u(c.w);
+        height: u(c.h);
+        if t.glow-widgets && c.bg != 2: Glow {
+            a: t.glow;
+            b: t.glow2;
+            blur: u(26);
+            r: u(28);
+        }
+        CardView {
+            c: c;
+            k: root.k;
+            card-skin: t.sw;
+            bare: t.sb;
+            bow: t.bow;
+            edge: t.glow-widgets ? t.widgets-tint.with-alpha(0.6) : t.sw.edge;
+            tfont: t.tfont;
+            cfont: t.cfont;
+        }
+    }
+
+    // ---------------- an open window ----------------
+    if root.show-window: Rectangle {
+        x: u(520);
+        y: u(214);
+        width: u(700);
+        height: u(420);
+        if t.glow-windows: Glow {
+            a: t.glow;
+            b: t.glow2;
+            blur: u(40);
+            r: u(18);
+        }
+        Rectangle {
+            border-radius: u(18);
+            background: t.sw.bg;
+            border-width: max(1px, u(1));
+            border-color: t.sw.edge;
+            clip: true;
+            for i in 3: Rectangle {
+                x: u(16 + i * 20);
+                y: u(16);
+                width: u(12);
+                height: u(12);
+                border-radius: u(6);
+                background: Pal.wash(t.sw, 0.28);
+            }
+            for i in 10: Rectangle {
+                x: u(20 + mod(i, 5) * 133.6);
+                y: u(64 + floor(i / 5) * 110);
+                width: u(115);
+                height: u(92);
+                border-radius: u(14);
+                background: Pal.wash(t.sw, 0.06);
+                Rectangle {
+                    x: (parent.width - self.width) / 2;
+                    y: u(22);
+                    width: u(38);
+                    height: u(30);
+                    border-radius: u(6);
+                    background: t.accent;
+                    opacity: 0.85;
+                }
+            }
+        }
+    }
+
+    // ---------------- island ----------------
+    property <length> iw: u((t.isize == "s" ? 150 : (t.isize == "l" ? 210 : 172)) + (t.bow-island ? 6 : 0));
+    property <length> ih: u((t.isize == "s" ? 30 : (t.isize == "l" ? 40 : 34)) + (t.bow-island ? 10 : 0));
+    if t.island && t.glow-island: Glow {
+        x: (root.width - root.iw) / 2;
+        y: u(10);
+        width: root.iw;
+        height: root.ih;
+        a: t.glow;
+        b: t.glow2;
+        blur: u(22);
+        r: root.ih / 2;
+        opacity: 0.8;
+    }
+    if t.island: Rectangle {
+        x: (root.width - root.iw) / 2;
+        y: u(10);
+        width: root.iw;
+        height: root.ih;
+        border-radius: root.ih / 2 * min(1, t.si.round);
+        background: t.si.bg;
+        border-width: max(1px, u(1));
+        border-color: t.si.edge;
+        property <length> ew: u(t.eye-style == "pill" ? 7 : (t.eye-style == "happy" ? 11 : 9));
+        property <length> eh: u(t.eye-style == "pill" ? 14 : (t.eye-style == "happy" ? 7 : 13));
+        if t.eyes && t.eye-style != "happy": HorizontalLayout {
+            alignment: center;
+            spacing: u(12);
+            for i in 2: Rectangle {
+                y: (parent.height - self.height) / 2;
+                width: ew;
+                height: eh;
+                border-radius: t.eye-style == "pill" ? u(3.5) : ew / 2;
+                background: t.si.ink;
+            }
+        }
+        if t.eyes && t.eye-style == "happy": HorizontalLayout {
+            alignment: center;
+            spacing: u(10);
+            for i in 2: Path {
+                y: (parent.height - self.height) / 2;
+                width: ew;
+                height: eh;
+                viewbox-width: 12;
+                viewbox-height: 8;
+                commands: "M1 7A5 5 0 0 1 11 7";
+                stroke: t.si.ink;
+                stroke-width: max(1px, u(2.4));
+                stroke-line-cap: round;
+                fill: transparent;
+            }
+        }
+        if t.eyes && t.face: Rectangle {
+            for i in 2: Rectangle {
+                x: parent.width / 2 + u(i == 0 ? -32 : 21);
+                y: parent.height / 2 + u(2);
+                width: u(11);
+                height: u(6);
+                border-radius: u(3);
+                background: t.si.light ? Pal.pastel(t.si.tint, 0.6) : t.si.tint.with-alpha(0.7);
+            }
+            Path {
+                x: parent.width / 2 - self.width / 2;
+                y: parent.height / 2 + u(5);
+                width: u(8);
+                height: u(4);
+                viewbox-width: 8;
+                viewbox-height: 4;
+                commands: "M0.5 1Q4 4.5 7.5 1";
+                stroke: t.si.ink;
+                stroke-width: max(1px, u(1.9));
+                stroke-line-cap: round;
+                fill: transparent;
+            }
+        }
+        if !t.eyes: Text {
+            text: root.time;
+            color: t.si.ink;
+            font-size: u(13);
+            font-weight: 600;
+            horizontal-alignment: center;
+            vertical-alignment: center;
+        }
+    }
+
+    if t.island && t.bow-island: Bow {
+        x: (root.width - self.width) / 2;
+        y: u(10) + root.ih - u(11);
+        width: u(46);
+        tint: t.bow;
+    }
+
+    // ---------------- corner square and Control Center ----------------
+    property <bool> right: t.corner-pos == "tr" || t.corner-pos == "br";
+    property <bool> top: t.corner-pos == "tr" || t.corner-pos == "tl";
+    property <length> ccw: u(356);
+    property <length> cch: u(282);
+    if t.corner && t.square != "hidden": Rectangle {
+        width: t.square == "dot" ? u(12) : u(46);
+        height: self.width;
+        x: root.right ? root.width - u(12) - self.width : u(12);
+        y: root.top ? u(12) : root.height - u(12) - self.height;
+        border-radius: t.square == "dot" ? self.width / 2 : u(15) * t.sc.round;
+        background: t.square == "dot" ? (t.sc.light ? t.accent : #ffffffb3) : t.sc.bg;
+        border-width: t.square == "dot" ? 0px : max(1px, u(1));
+        border-color: t.sc.edge;
+        if t.square != "dot": Icon {
+            d: "M4 7h9M17 7h3M4 17h3M11 17h9M15 5v4M9 15v4";
+            size: u(20);
+            weight: max(1px, u(1.9));
+            color: t.sc.ink;
+            x: (parent.width - self.width) / 2;
+            y: (parent.height - self.height) / 2;
+        }
+    }
+    if t.corner && root.cc-open: Rectangle {
+        width: root.ccw;
+        height: root.cch;
+        x: root.right ? root.width - u(12) - root.ccw : u(12);
+        y: root.top ? u(12 + 46 + 10) : root.height - u(12 + 46 + 10) - root.cch;
+        if t.glow-cc: Glow {
+            a: t.glow;
+            b: t.glow2;
+            blur: u(28);
+            r: u(28);
+        }
+        Rectangle {
+            border-radius: u(28) * t.sc.round;
+            background: t.sc.bg;
+            border-width: max(1px, u(1));
+            border-color: t.sc.edge;
+        }
+        Text {
+            x: u(20);
+            y: u(22);
+            text: root.time;
+            color: t.sc.ink;
+            font-size: u(26);
+            font-weight: 600;
+            font-family: t.cfont;
+        }
+        Text {
+            x: parent.width - u(20) - self.width;
+            y: u(30);
+            text: "82%  ·  FRA";
+            color: t.sc.ink;
+            font-size: u(13);
+            font-weight: 600;
+        }
+        for tl[i] in [
+            { label: "Wi-Fi", on: true },
+            { label: "Bluetooth", on: true },
+            { label: "Focus", on: false },
+            { label: "Night light", on: false },
+            { label: "Airplane", on: false },
+            { label: "Battery saver", on: false },
+        ]: Rectangle {
+            x: u(12) + mod(i, 2) * (parent.width - u(24) + u(10)) / 2;
+            y: u(76) + floor(i / 2) * u(68);
+            width: (parent.width - u(24) - u(10)) / 2;
+            height: u(58);
+            border-radius: u(22) * min(1.3, t.sc.round);
+            background: Pal.wash(t.sc, 0.08);
+            Rectangle {
+                x: u(12);
+                y: (parent.height - self.height) / 2;
+                width: u(34);
+                height: u(34);
+                border-radius: u(17);
+                background: tl.on ? (t.sc.light ? Pal.pastel(t.sc.tint, 0.6) : t.sc.tint) : Pal.wash(t.sc, 0.14);
+            }
+            Text {
+                x: u(56);
+                y: (parent.height - self.height) / 2;
+                text: tl.label;
+                color: t.sc.ink;
+                font-size: u(13);
+                font-weight: 600;
+                font-family: t.tfont;
+            }
+        }
+    }
+
+    // ---------------- dock ----------------
+    property <[{bg: color, d: string}]> apps: [
+        { bg: #4fa8ff, d: "M3 6h6l2 2h10v11H3z" },
+        { bg: #2bd4a4, d: "M12 3a9 9 0 1 0 0 18a9 9 0 0 0 0-18zM3 12h18M12 3c3 3.5 3 14.5 0 18" },
+        { bg: #ff6b9d, d: "M4 5h16v14H4zM4 16l5-5 4 4 3-3 4 4" },
+        { bg: #1ed760, d: "M9 18V5l11-2v13M9 18a3 3 0 1 1-6 0a3 3 0 0 1 6 0zM20 16a3 3 0 1 1-6 0a3 3 0 0 1 6 0z" },
+        { bg: #b57bff, d: "M4 5h16v11H8l-4 4z" },
+        { bg: #ffb06b, d: "M4 6h16v14H4zM4 10h16M9 3v4M15 3v4" },
+        { bg: #5865f2, d: "M8 9l-4 3 4 3M16 9l4 3-4 3M14 5l-4 14" },
+        { bg: #e2557d, d: "M5 4h14v16H5zM9 8h6M9 12h6M9 16h4" },
+        { bg: #8a8a96, d: "M12 8.5a3.5 3.5 0 1 0 0 7a3.5 3.5 0 0 0 0-7zM12 2.5v3M12 18.5v3M2.5 12h3M18.5 12h3" },
+    ];
+    property <length> ds: u(t.dsize);
+    property <length> dg: u(clamp(8 * t.gap / 14, 3, 20));
+    property <length> dock-w: root.ds * apps.length + root.dg * (apps.length - 1) + u(18);
+    property <length> dock-h: root.ds + u(18);
+    if t.dock && t.glow-dock: Glow {
+        x: (root.width - root.dock-w) / 2;
+        y: root.height - u(12) - root.dock-h;
+        width: root.dock-w;
+        height: root.dock-h;
+        a: t.glow;
+        b: t.glow2;
+        blur: u(26);
+        r: u(24);
+    }
+    if t.dock: Rectangle {
+        x: (root.width - root.dock-w) / 2;
+        y: root.height - u(12) - root.dock-h;
+        width: root.dock-w;
+        height: root.dock-h;
+        border-radius: min(root.dock-h / 2, u(24) * t.sd.round);
+        background: t.sd.bg;
+        border-width: max(1px, u(1));
+        border-color: t.sd.edge;
+        for a[i] in root.apps: Rectangle {
+            x: u(9) + i * (root.ds + root.dg);
+            y: u(9);
+            width: root.ds;
+            height: root.ds;
+            border-radius: t.tiles ? min(root.ds / 2, root.ds * 0.34 * t.sd.round) : root.ds * 0.23;
+            background: t.tiles ? Pal.wash(t.sd, 0.14) : (t.theme == "black" ? #1c1c1c : a.bg);
+            Icon {
+                d: a.d;
+                size: root.ds * 0.5;
+                color: t.tiles ? t.sd.ink : #ffffff;
+                weight: max(1px, u(1.9));
+                x: (parent.width - self.width) / 2;
+                y: (parent.height - self.height) / 2;
+            }
+            if i < 4: Rectangle {
+                x: (parent.width - self.width) / 2;
+                y: parent.height + u(3);
+                width: u(4);
+                height: u(4);
+                border-radius: u(2);
+                background: t.dock-tint;
+            }
+        }
+    }
+
+    if t.dock && t.bow-dock: Bow {
+        x: (root.width - self.width) / 2;
+        y: root.height - u(12) - root.dock-h - u(27);
+        width: u(58);
+        tint: t.bow;
+    }
+
+    // ---------------- screen-edge glow ----------------
+    if t.glow-edges: Rectangle {
+        border-width: max(2px, u(3));
+        border-color: t.accent.with-alpha(0.9);
+        Rectangle {
+            x: 0;
+            width: u(26);
+            background: @linear-gradient(90deg, t.glow.with-alpha(0.45) 0%, transparent 100%);
+        }
+        Rectangle {
+            x: parent.width - self.width;
+            width: u(26);
+            background: @linear-gradient(270deg, t.glow2.with-alpha(0.45) 0%, transparent 100%);
+        }
+    }
+}

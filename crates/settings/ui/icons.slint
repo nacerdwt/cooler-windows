@@ -1,0 +1,23 @@
+// The desktop icon choice, on the System page and in the editor.
+
+import { T, Seg } from "kit.slint";
+import { S } from "state.slint";
+
+// Shows or hides the shortcuts and files on the desktop.
+export component IconsRow inherits VerticalLayout {
+    spacing: 10px;
+    Text {
+        text: S.sys.icons == 1 ? "Hidden. Your files are still in the Desktop folder." : (S.sys.icons == 2 ? "They appear while you point at the desktop." : "Shown, as Windows normally does.");
+        color: T.ink-2;
+        font-size: 12.5px;
+        wrap: word-wrap;
+    }
+    Seg {
+        items: ["Show", "Hide", "On hover"];
+        current: S.sys.icons;
+        picked(i) => {
+            S.sys.icons = i;
+            S.sys-changed();
+        }
+    }
+}
