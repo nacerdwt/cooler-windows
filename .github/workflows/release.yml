@@ -1,0 +1,30 @@
+# The Release button: Actions > Release > Run workflow. Publishes the installer
+# from the newest successful build of main, so nothing is built again.
+name: Release
+
+on:
+  workflow_dispatch:
+
+permissions:
+  actions: read
+  contents: write
+
+jobs:
+  release:
+    runs-on: ubuntu-latest
+    env:
+      GH_TOKEN: ${{ github.token }}
+      GH_REPO: ${{ github.repository }}
+    steps:
+      - name: Get the newest installer
+        run: |
+          set -euo pipefail
+          read -r id sha < <(gh run list --workflow build.yml --branch main --status success --limit 1 --json databaseId,headSha --jq '.[0] | "\(.databaseId) \(.headSha)"')
+          gh run download "$id" --name CoolerWindows --dir dist
+          setup=$(basename dist/CoolerWindows-Setup-*.exe .exe)
+          echo "SHA=$sha" >> "$GITHUB_ENV"
+          echo "VERSION=${setup#CoolerWindows-Setup-}" >> "$GITHUB_ENV"
+          ls -l dist
+      - name: Publish
+        run: |
+          gh release create "v$VERSION" dist/* --target "$SHA" --title "Cooler Windows $VERSION" --notes "Download **CoolerWindows-Setup-$VERSION.exe** and open it. Needs Windows 11 24H2 or newer. The installer is not signed, so Windows may warn you: choose More info, then Run anyway."
