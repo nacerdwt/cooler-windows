@@ -1,0 +1,4 @@
+# Puts Microsoft's C runtime inside the programs, so they open on every PC
+# instead of asking for VCRUNTIME140.dll.
+[target.x86_64-pc-windows-msvc]
+rustflags = ["-C", "target-feature=+crt-static"]

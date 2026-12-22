@@ -792,7 +792,7 @@ dependencies = [
 
 [[package]]
 name = "cooler-engine"
-version = "1.0.0"
+version = "1.0.1"
 dependencies = [
  "cw-core",
  "embed-resource",
@@ -801,7 +801,7 @@ dependencies = [
 
 [[package]]
 name = "cooler-shell"
-version = "1.0.0"
+version = "1.0.1"
 dependencies = [
  "cw-core",
  "embed-resource",
@@ -815,7 +815,7 @@ dependencies = [
 
 [[package]]
 name = "cooler-tap"
-version = "1.0.0"
+version = "1.0.1"
 dependencies = [
  "windows-core",
  "windows-link 0.2.1",
@@ -824,7 +824,7 @@ dependencies = [
 
 [[package]]
 name = "cooler-windows"
-version = "1.0.0"
+version = "1.0.1"
 dependencies = [
  "cw-core",
  "embed-resource",
@@ -963,7 +963,7 @@ checksum = "f27ae1dd37df86211c42e150270f82743308803d90a6f6e6651cd730d5e1732f"
 
 [[package]]
 name = "cw-core"
-version = "1.0.0"
+version = "1.0.1"
 dependencies = [
  "serde",
  "toml 0.8.23",

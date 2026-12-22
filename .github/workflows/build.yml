@@ -24,12 +24,19 @@ jobs:
             ~/.cargo/registry
             ~/.cargo/git
             target
-          key: windows-${{ hashFiles('Cargo.lock') }}
-          restore-keys: windows-
-      - name: Test
-        run: cargo test --release -p cw-core -p cooler-windows
+          key: windows-static-${{ hashFiles('Cargo.lock') }}
+          restore-keys: windows-static-
       - name: Build
         run: cargo build --release
+      - name: Opens on a clean PC
+        shell: pwsh
+        run: |
+          foreach ($f in "cooler-windows.exe", "cooler-shell.exe", "cooler-engine.exe", "cooler_tap.dll") {
+            $text = [Text.Encoding]::ASCII.GetString([IO.File]::ReadAllBytes("target\release\$f"))
+            if ($text -match "(?i)(vcruntime140|msvcp140)[_0-9]*\.dll") { throw "$f needs $($Matches[0])" }
+          }
+      - name: Test
+        run: cargo test --release --workspace
       - name: Installer
         shell: pwsh
         run: |
